@@ -35,7 +35,18 @@ Package: `com.lukacode.sosapp` only (never TinDoger).
 - Fix: dedicated native channel `parking_alerts_wake_v21` at **IMPORTANCE_HIGH** with `res/raw/notification_beep.mp3`, `CATEGORY_ALARM`, `setFullScreenIntent` when screen off **or** keyguard locked **or** app backgrounded, short `PARTIAL_WAKE_LOCK`, Android 13+ notification + API 34 FSI checks, one-time battery-optimization prompt.
 - Unlocked overlay + accept/decline + 10s dwell + 5–8 m nearest lot: **unchanged**.
 
+## Analytics / GA4 (2026-11-29)
+
+- **Android now**, iOS later: same Dart facade (`AppAnalytics`); collection enabled only on Android.
+- **Balanced** custom events for parking lifecycle, disclosure/permissions, ads, SOS/services, session engagement.
+- **No personal data** in params: no GPS, phones, emails, lot numbers (counts/flags/keys only).
+- Active users + engagement time: use GA4 automatic reports; custom `app_background.engagement_ms` supplements.
+- **Uninstalls:** not measurable as an in-app GA4 event; use Play Console + retention/churn proxies.
+- Dependency: `firebase_analytics` (^11.4.5). Docs: `docs/ANALYTICS.md`.
+- Context7 docs MCP was unavailable (auth declined); used FlutterFire 11.x APIs from the installed package.
+
 ## Version / Play
 
 - Production line branch: `ios-codemagic` (not `main` — divergent history).
 - Current release target: **1.1.16+22**, targetSdk **36**.
+- Analytics PR bases on latest product tip (`cursor/leave-exit-200m-2403` / 1.1.16+22).

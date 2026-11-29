@@ -21,6 +21,7 @@ import 'package:parking_reminder/screens/pharmacy_map_screen.dart';
 import 'package:parking_reminder/screens/police_map_screen.dart';
 import 'package:parking_reminder/screens/shop_map_screen.dart';
 import 'package:parking_reminder/screens/vulcanization_map_screen.dart';
+import 'package:parking_reminder/services/app_analytics.dart';
 import 'package:parking_reminder/services/notification_service.dart';
 import 'package:parking_reminder/services/parking_monitor.dart';
 import 'package:parking_reminder/services/parking_service.dart';
@@ -105,7 +106,13 @@ class _SplashScreenState extends State<SplashScreen> with WidgetsBindingObserver
       if (_session.activeLot == null) {
         await ParkingMonitor.instance.clearSession();
       }
-      await ParkingMonitor.instance.start();
+      try {
+        await ParkingMonitor.instance.start();
+        await AppAnalytics.instance.monitorStarted(ok: true);
+      } catch (e) {
+        await AppAnalytics.instance.monitorStarted(ok: false);
+        rethrow;
+      }
       _monitorSub ??= ParkingMonitor.instance.events.listen(_onMonitorEvent);
       await _consumePendingPrompt();
     } catch (e) {
@@ -121,9 +128,24 @@ class _SplashScreenState extends State<SplashScreen> with WidgetsBindingObserver
       adUnitId: AdConfig.bannerId,
       listener: BannerAdListener(
         onAdLoaded: (Ad ad) {
+          unawaited(AppAnalytics.instance.adBanner(outcome: 'loaded'));
           if (mounted) setState(() => _bannerReady = true);
         },
-        onAdFailedToLoad: (Ad ad, LoadAdError error) => ad.dispose(),
+        onAdFailedToLoad: (Ad ad, LoadAdError error) {
+          unawaited(
+            AppAnalytics.instance.adBanner(
+              outcome: 'failed',
+              errorCode: '${error.code}',
+            ),
+          );
+          ad.dispose();
+        },
+        onAdImpression: (Ad ad) {
+          unawaited(AppAnalytics.instance.adBanner(outcome: 'impression'));
+        },
+        onAdClicked: (Ad ad) {
+          unawaited(AppAnalytics.instance.adBanner(outcome: 'clicked'));
+        },
       ),
       request: const AdRequest(),
     )..load();
@@ -154,6 +176,7 @@ class _SplashScreenState extends State<SplashScreen> with WidgetsBindingObserver
 
   void _onLeftActiveLot(String lot) {
     if (!mounted) return;
+    unawaited(AppAnalytics.instance.parkingSessionLeft());
     setState(() => _activeLotLabel = null);
     OverlayNotification.show(
       context: context,
@@ -175,15 +198,28 @@ class _SplashScreenState extends State<SplashScreen> with WidgetsBindingObserver
     if (!await _ensureLocationDisclosure()) return false;
     final LocationPermission existing = await Geolocator.checkPermission();
     if (existing == LocationPermission.deniedForever) {
+      await AppAnalytics.instance.permissionResult(
+        permission: 'location',
+        status: 'denied_forever',
+      );
       await ParkingMonitor.instance.openLocationSettings();
       return false;
     }
     if (existing == LocationPermission.denied) {
       final LocationPermission asked = await Geolocator.requestPermission();
+      await AppAnalytics.instance.permissionResult(
+        permission: 'location',
+        status: asked.name,
+      );
       if (asked == LocationPermission.denied ||
           asked == LocationPermission.deniedForever) {
         return false;
       }
+    } else {
+      await AppAnalytics.instance.permissionResult(
+        permission: 'location',
+        status: existing.name,
+      );
     }
     if (Platform.isAndroid) {
       if (!await Geolocator.isLocationServiceEnabled()) {
@@ -192,11 +228,31 @@ class _SplashScreenState extends State<SplashScreen> with WidgetsBindingObserver
       // Always/background — system dialog only; disclosure already covered usage.
       final bool always = await ParkingMonitor.instance.hasAlwaysLocation();
       if (!always) {
-        await Permission.locationAlways.request();
+        final PermissionStatus alwaysStatus =
+            await Permission.locationAlways.request();
+        await AppAnalytics.instance.permissionResult(
+          permission: 'location_always',
+          status: alwaysStatus.name,
+        );
+      } else {
+        await AppAnalytics.instance.permissionResult(
+          permission: 'location_always',
+          status: 'granted',
+        );
       }
       // Notifications are separate from location disclosure (Play requirement).
-      await Permission.notification.request();
-      await Permission.activityRecognition.request();
+      final PermissionStatus notifStatus =
+          await Permission.notification.request();
+      await AppAnalytics.instance.permissionResult(
+        permission: 'notification',
+        status: notifStatus.name,
+      );
+      final PermissionStatus activityStatus =
+          await Permission.activityRecognition.request();
+      await AppAnalytics.instance.permissionResult(
+        permission: 'activity_recognition',
+        status: activityStatus.name,
+      );
       // Screen-off stay alerts need NotificationManager + FSI + (often) battery exemption.
       await ParkingMonitor.instance.ensureAlertChannels();
       await _ensureLockScreenAlertDelivery();
@@ -256,6 +312,11 @@ class _SplashScreenState extends State<SplashScreen> with WidgetsBindingObserver
     // შევინახოთ პოპაპის ინფორმაცია
     await prefs.setString('lastPopupLots', lotsText);
     await prefs.setInt('lastPopupTimestamp', now);
+    final int lotOptionCount =
+        lotsText.split(' ან ').where((String s) => s.trim().isNotEmpty).length;
+    await AppAnalytics.instance.parkingPromptShown(
+      lotOptionCount: lotOptionCount,
+    );
     
     if (mounted) {
       OverlayNotification.show(
@@ -514,6 +575,7 @@ class _SplashScreenState extends State<SplashScreen> with WidgetsBindingObserver
                           setState(() {
                             _showSOSButtons = true;
                           });
+                          unawaited(AppAnalytics.instance.sosOpened());
                         },
                         borderRadius: BorderRadius.circular(30),
                         child: const Center(
@@ -652,6 +714,7 @@ class _SplashScreenState extends State<SplashScreen> with WidgetsBindingObserver
                       _showButtons = true;
                       _showSOSButtons = false;
                     });
+                    unawaited(AppAnalytics.instance.servicesOpened());
                   },
                   borderRadius: BorderRadius.circular(25),
                   child: const Center(
@@ -709,9 +772,18 @@ class _SplashScreenState extends State<SplashScreen> with WidgetsBindingObserver
                               color: Colors.transparent,
                               child: InkWell(
                                 onTap: () async {
+                                  final String phone =
+                                      button['phone']?.toString() ?? '';
+                                  unawaited(
+                                    AppAnalytics.instance.sosCall(
+                                      target: phone == '112'
+                                          ? 'emergency'
+                                          : 'insurance',
+                                    ),
+                                  );
                                   final Uri url = Uri(
                                     scheme: 'tel',
-                                    path: button['phone'],
+                                    path: phone,
                                   );
                                   if (await canLaunchUrl(url)) {
                                     await launchUrl(url);
@@ -819,49 +891,56 @@ class _SplashScreenState extends State<SplashScreen> with WidgetsBindingObserver
                               color: Colors.transparent,
                               child: InkWell(
                                 onTap: () {
-                                  if (service['title'] == 'აფთიაქი') {
+                                  final String title =
+                                      service['title']?.toString() ?? '';
+                                  unawaited(
+                                    AppAnalytics.instance.serviceTapped(
+                                      serviceKey: _serviceAnalyticsKey(title),
+                                    ),
+                                  );
+                                  if (title == 'აფთიაქი') {
                                     Navigator.push(
                                       context,
                                       MaterialPageRoute(
                                         builder: (context) => const PharmacyMapScreen(),
                                       ),
                                     );
-                                  } else if (service['title'] == 'პოლიცია') {
+                                  } else if (title == 'პოლიცია') {
                                     Navigator.push(
                                       context,
                                       MaterialPageRoute(
                                         builder: (context) => const PoliceMapScreen(),
                                       ),
                                     );
-                                  } else if (service['title'] == 'კვება') {
+                                  } else if (title == 'კვება') {
                                     Navigator.push(
                                       context,
                                       MaterialPageRoute(
                                         builder: (context) => const FoodMapScreen(),
                                       ),
                                     );
-                                  } else if (service['title'] == 'მაღაზია') {
+                                  } else if (title == 'მაღაზია') {
                                     Navigator.push(
                                       context,
                                       MaterialPageRoute(
                                         builder: (context) => const ShopMapScreen(),
                                       ),
                                     );
-                                  } else if (service['title'] == 'ავტოსერვისი') {
+                                  } else if (title == 'ავტოსერვისი') {
                                     Navigator.push(
                                       context,
                                       MaterialPageRoute(
                                         builder: (context) => const AutoServiceMapScreen(),
                                       ),
                                     );
-                                  } else if (service['title'] == 'ვულკანიზაცია') {
+                                  } else if (title == 'ვულკანიზაცია') {
                                     Navigator.push(
                                       context,
                                       MaterialPageRoute(
                                         builder: (context) => const VulcanizationMapScreen(),
                                       ),
                                     );
-                                  } else if (service['title'] == 'საწვავი') {
+                                  } else if (title == 'საწვავი') {
                                     Navigator.push(
                                       context,
                                       MaterialPageRoute(
@@ -935,19 +1014,29 @@ class _SplashScreenState extends State<SplashScreen> with WidgetsBindingObserver
         final url = 'https://play.google.com/store/apps/details?id=ge.msda.parking';
         if (await canLaunchUrl(Uri.parse(url))) {
           await launchUrl(Uri.parse(url), mode: LaunchMode.externalApplication);
+          await AppAnalytics.instance.parkingMsdaOpen(outcome: 'store');
+        } else {
+          await AppAnalytics.instance.parkingMsdaOpen(outcome: 'failed');
         }
+      } else {
+        await AppAnalytics.instance.parkingMsdaOpen(outcome: 'app');
       }
     } catch (e) {
       // fallback: გახსენი Play Store
       final url = 'https://play.google.com/store/apps/details?id=ge.msda.parking';
       if (await canLaunchUrl(Uri.parse(url))) {
         await launchUrl(Uri.parse(url), mode: LaunchMode.externalApplication);
+        await AppAnalytics.instance.parkingMsdaOpen(outcome: 'store');
+      } else {
+        await AppAnalytics.instance.parkingMsdaOpen(outcome: 'failed');
       }
     }
   }
 
   Future<void> _startParking(String lotNumber) async {
     try {
+      final bool multiLot = lotNumber.contains(' ან ');
+      await AppAnalytics.instance.parkingPromptAccepted(multiLot: multiLot);
       // Get current position
       final position = await Geolocator.getCurrentPosition();
       
@@ -964,6 +1053,7 @@ class _SplashScreenState extends State<SplashScreen> with WidgetsBindingObserver
         latitude: position.latitude,
         longitude: position.longitude,
       );
+      await AppAnalytics.instance.parkingSessionStarted();
       if (mounted) setState(() => _activeLotLabel = mainLot);
 
       // Try to open parking app
@@ -976,6 +1066,7 @@ class _SplashScreenState extends State<SplashScreen> with WidgetsBindingObserver
 
   Future<void> _terminateApp() async {
     try {
+      await AppAnalytics.instance.appTerminated();
       await _parkingService.endParking();
       await ParkingMonitor.instance.clearSession();
       await NotificationService.cancelAll();
@@ -988,6 +1079,7 @@ class _SplashScreenState extends State<SplashScreen> with WidgetsBindingObserver
 
   Future<void> _minimizeApp() async {
     try {
+      await AppAnalytics.instance.appMinimized();
       if (Platform.isAndroid) {
         // გამოვიყენოთ Android-ის ნატიური მეთოდი აპლიკაციის მინიმიზაციისთვის
         await _minimizeChannel.invokeMethod('moveTaskToBack');
@@ -996,6 +1088,27 @@ class _SplashScreenState extends State<SplashScreen> with WidgetsBindingObserver
     } catch (e) {
       debugPrint('Error minimizing app: $e');
       await ParkingMonitor.instance.start();
+    }
+  }
+
+  String _serviceAnalyticsKey(String title) {
+    switch (title) {
+      case 'პოლიცია':
+        return 'police';
+      case 'კვება':
+        return 'food';
+      case 'მაღაზია':
+        return 'shop';
+      case 'ავტოსერვისი':
+        return 'auto_service';
+      case 'ვულკანიზაცია':
+        return 'vulcanization';
+      case 'აფთიაქი':
+        return 'pharmacy';
+      case 'საწვავი':
+        return 'fuel';
+      default:
+        return 'other';
     }
   }
 
@@ -1011,6 +1124,7 @@ class _SplashScreenState extends State<SplashScreen> with WidgetsBindingObserver
   }
 
   Future<void> _cancelParking() async {
+    await AppAnalytics.instance.parkingPromptDeclined();
     await NotificationService.cancelAll();
     OverlayNotification.dismiss();
     double lat = _promptLat;

@@ -2,24 +2,27 @@
 
 ## Current goal
 
-Release **1.1.16 (vc22)**: leave/exit reminder distance **200 m** (was ≈80 m).
+Ship Firebase Analytics / GA4 instrumentation (Android) for product metrics and key funnels.
 
 ## Done
 
-- `ParkingMonitorService.EXIT_BUFFER_METERS`: **80.0 → 200.0**.
-- `ParkingSessionTracker.exitBufferMeters`: **80 → 200**.
-- Version **1.1.16+22**; other logic unchanged (10s dwell, 5–8 m match, lock-screen FSI/beep).
-- Store + repo docs updated for 200 m leave distance.
+- Added `firebase_analytics` + `lib/services/app_analytics.dart` (Android collection; iOS structured but off).
+- Instrumented disclosure/permissions, parking prompt/session/MSDA, banner ads, SOS/services, minimize/terminate, foreground engagement.
+- Docs: `docs/ANALYTICS.md` (events, dashboards, measurement limits).
+- Updated `docs/DECISIONS.md`, `docs/PROJECT_MAP.md`.
 
 ## Next
 
-- Browser worker: upload AAB + mapping to Play only when LM asks (this agent does **not** Play-upload).
-- Merge PR into `ios-codemagic` when reviewed.
-- Field verify: accept stay → drive ~200 m away → leave reminder.
+- Merge leave/exit 200m + this analytics PR into `ios-codemagic` when reviewed.
+- Enable Firebase Analytics DebugView on a device build; mark key events as conversions in GA4 if desired.
+- Later: flip iOS collection when iOS Analytics is ready (`GoogleService-Info.plist` + gate change only).
+- True uninstall counts → Play Console (not GA4).
 
 ## Files touched
 
-- `android/.../location/ParkingMonitorService.kt`
-- `lib/services/parking_session_tracker.dart`
-- `pubspec.yaml`, `test/lock_alert_release_test.dart`
-- `docs/DECISIONS.md`, `docs/HANDOFF.md`, `docs/PROJECT_MAP.md`
+- `pubspec.yaml`, `pubspec.lock`
+- `lib/services/app_analytics.dart`
+- `lib/main.dart`, `lib/screens/splash_screen.dart`, `lib/utils/location_disclosure_gate.dart`
+- `android/app/src/main/AndroidManifest.xml`, `android/app/proguard-rules.pro`
+- `docs/ANALYTICS.md`, `docs/DECISIONS.md`, `docs/HANDOFF.md`, `docs/PROJECT_MAP.md`
+- `test/app_analytics_test.dart`
