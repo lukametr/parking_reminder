@@ -8,6 +8,7 @@ import 'package:google_mobile_ads/google_mobile_ads.dart';
 
 import 'firebase_options.dart';
 import 'screens/splash_screen.dart';
+import 'services/app_analytics.dart';
 import 'services/notification_service.dart';
 
 Future<void> main() async {
@@ -19,6 +20,8 @@ Future<void> main() async {
     FirebaseCrashlytics.instance.recordError(error, stack, fatal: true);
     return true;
   };
+
+  await AppAnalytics.instance.initialize();
 
   await NotificationService.initialize(
     onActionCallback: (String action, String? payload) {
