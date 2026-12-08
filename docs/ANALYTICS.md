@@ -22,7 +22,7 @@
 | Event | When | Params (safe) |
 | --- | --- | --- |
 | `app_open` (standard) + `app_open_custom` | Cold start after Firebase init | `source=cold_start` |
-| `app_foreground` / `app_background` | Lifecycle | `engagement_ms`, `session_engagement_ms`, `reason` |
+| `app_foreground` / `app_backgrounded` | Lifecycle | `engagement_ms`, `session_engagement_ms`, `reason` |
 | `app_minimized` / `app_terminated` | UI close/minimize | — |
 | `disclosure_shown` / `_accepted` / `_declined` | Prominent location disclosure | — |
 | `permission_result` | Location / always / notification / activity | `permission`, `status` |
@@ -42,7 +42,7 @@ Code: `lib/services/app_analytics.dart`.
 1. **Activation funnel:** `disclosure_shown` → `disclosure_accepted` → `permission_result(location*)` → `monitor_started` → `parking_prompt_shown` → `parking_prompt_accepted` → `parking_session_started` → `parking_msda_open`.
 2. **Parking efficacy:** prompt shown → accept vs decline rate; leave reminder rate (`parking_session_left` / `parking_session_started`).
 3. **Monetization:** `ad_banner` outcomes (loaded / impression / clicked / failed).
-4. **Engagement:** Daily active users + sum of `app_background.engagement_ms` (custom) alongside GA4 Average engagement time.
+4. **Engagement:** Daily active users + sum of `app_backgrounded.engagement_ms` (custom) alongside GA4 Average engagement time.
 5. **Churn proxy:** Retention cohorts week 1/4; Play Console uninstall chart for true uninstalls.
 
 ## Debug

@@ -218,7 +218,7 @@ class AppAnalytics with WidgetsBindingObserver {
 abstract final class AnalyticsEvents {
   static const String appOpen = 'app_open_custom';
   static const String appForeground = 'app_foreground';
-  static const String appBackground = 'app_background';
+  static const String appBackground = 'app_backgrounded';
   static const String appMinimized = 'app_minimized';
   static const String appTerminated = 'app_terminated';
 

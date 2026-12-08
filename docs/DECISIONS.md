@@ -40,7 +40,7 @@ Package: `com.lukacode.sosapp` only (never TinDoger).
 - **Android now**, iOS later: same Dart facade (`AppAnalytics`); collection enabled only on Android.
 - **Balanced** custom events for parking lifecycle, disclosure/permissions, ads, SOS/services, session engagement.
 - **No personal data** in params: no GPS, phones, emails, lot numbers (counts/flags/keys only).
-- Active users + engagement time: use GA4 automatic reports; custom `app_background.engagement_ms` supplements.
+- Active users + engagement time: use GA4 automatic reports; custom `app_backgrounded.engagement_ms` supplements (`app_background` is reserved by Firebase and was rejected; renamed 2026-12-08).
 - **Uninstalls:** not measurable as an in-app GA4 event; use Play Console + retention/churn proxies.
 - Dependency: `firebase_analytics` (^11.4.5). Docs: `docs/ANALYTICS.md`.
 - Context7 docs MCP was unavailable (auth declined); used FlutterFire 11.x APIs from the installed package.
