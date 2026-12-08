@@ -1,10 +1,8 @@
-import 'dart:async';
 import 'dart:ui';
 
 import 'package:firebase_core/firebase_core.dart';
 import 'package:firebase_crashlytics/firebase_crashlytics.dart';
 import 'package:flutter/material.dart';
-import 'package:google_mobile_ads/google_mobile_ads.dart';
 
 import 'firebase_options.dart';
 import 'screens/splash_screen.dart';
@@ -29,7 +27,6 @@ Future<void> main() async {
     },
   );
 
-  unawaited(MobileAds.instance.initialize());
 
   runApp(const MyApp());
 }

@@ -71,36 +71,6 @@ class NotificationService {
     );
   }
 
-  /// Leave-lot: remind to turn parking OFF in the official MSDA app.
-  static Future<void> showLeaveLotNotification({required String lotNumber}) async {
-    final int notificationId = _getNextNotificationId();
-    final androidDetails = AndroidNotificationDetails(
-      'parking_channel',
-      'Parking Notifications',
-      channelDescription: 'Notifications for parking zones',
-      importance: Importance.high,
-      priority: Priority.high,
-      actions: const [
-        AndroidNotificationAction(
-          'open_official_app',
-          'გამორთვა ოფიციალურ აპში',
-          showsUserInterface: true,
-          cancelNotification: true,
-        ),
-      ],
-    );
-    await _flnp.show(
-      notificationId,
-      'დატოვეთ პარკირების ლოტი',
-      '$lotNumber — გამორთეთ პარკირება ოფიციალურ აპში (MSDA / ge.msda.parking).',
-      NotificationDetails(android: androidDetails),
-      payload: json.encode({
-        'action': 'open_official_app',
-        'lotNumber': lotNumber,
-      }),
-    );
-  }
-
   /// პარკირების შეტყობინება: Android-ზე გამოდის ღილაკებით, iOS-ზე მხოლოდ ტექსტით
   static Future<void> showParkingNotification({
     required Position position,

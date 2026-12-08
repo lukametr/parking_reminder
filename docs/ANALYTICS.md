@@ -27,7 +27,7 @@
 | `disclosure_shown` / `_accepted` / `_declined` | Prominent location disclosure | — |
 | `permission_result` | Location / always / notification / activity | `permission`, `status` |
 | `monitor_started` / `monitor_start_failed` | Native FGS start | — |
-| `parking_prompt_shown` | Stay/offer shown | `lot_option_count` |
+| `parking_prompt_shown` | Stay/offer shown by the native service (counted natively, reported when the UI next runs; includes prompts shown while the app was closed) | `lot_option_count` (always 1) |
 | `parking_prompt_accepted` / `_declined` | User choice | `multi_lot` (0/1) on accept |
 | `parking_session_started` / `parking_session_left` | Accept stay / leave buffer | — |
 | `parking_msda_open` | Open MSDA or Play Store | `outcome=app\|store\|failed` |
@@ -55,3 +55,8 @@ Code: `lib/services/app_analytics.dart`.
 1. Confirm `GoogleService-Info.plist` + Analytics enabled in Firebase for the iOS app.
 2. Flip `setAnalyticsCollectionEnabled` / `isEnabled` to include iOS (or gate on a Remote Config flag).
 3. No new call-site rewrite expected — only the platform gate in `AppAnalytics`.
+
+
+## Foreground sessions
+
+`app_foreground` is logged only after a real background (paused/hidden). `inactive → resumed` (notification shade, permission dialogs) is not a new foreground.

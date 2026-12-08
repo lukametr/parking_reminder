@@ -14,6 +14,11 @@ class ParkingService {
   LotIndex? _index;
   DateTime? _lastCacheUpdate;
 
+  /// Lots refresh from the server at most once per [serverRefresh]; otherwise
+  /// the Firestore offline cache is used (no billed reads for ~2201 docs).
+  static const Duration serverRefresh = Duration(hours: 24);
+  static const String _serverSyncKey = 'lots_server_sync_ms';
+
   Future<List<ParkingLot>> getAllParkings({bool force = false}) async {
     if (!force &&
         _index != null &&
@@ -21,32 +26,67 @@ class ParkingService {
         DateTime.now().difference(_lastCacheUpdate!).inMinutes < 15) {
       return _index!.lots;
     }
-    try {
-      final QuerySnapshot<Map<String, dynamic>> snapshot =
-          await _firestore.collection('parkings').get();
-      final List<ParkingLot> lots = snapshot.docs.map((doc) {
-        final Map<String, dynamic> data = doc.data();
-        final Object? location = data['location'];
-        double lat = 0;
-        double lng = 0;
-        if (location is GeoPoint) {
-          lat = location.latitude;
-          lng = location.longitude;
-        }
-        return ParkingLot(
-          id: doc.id,
-          lotNumber: '${data['lotNumber']}',
-          latitude: lat,
-          longitude: lng,
+    final SharedPreferences prefs = await SharedPreferences.getInstance();
+    final int? lastServerMs = prefs.getInt(_serverSyncKey);
+    final bool serverDue = force ||
+        lastServerMs == null ||
+        DateTime.now().millisecondsSinceEpoch - lastServerMs >
+            serverRefresh.inMilliseconds;
+    List<ParkingLot> lots = <ParkingLot>[];
+    if (!serverDue) {
+      try {
+        lots = _parse(
+          await _firestore
+              .collection('parkings')
+              .get(const GetOptions(source: Source.cache)),
         );
-      }).where((ParkingLot e) => e.latitude != 0 || e.longitude != 0).toList();
-      _index = LotIndex(lots);
-      _lastCacheUpdate = DateTime.now();
-      await ParkingMonitor.instance.syncLots(lots);
-      return lots;
-    } catch (_) {
-      return _index?.lots ?? <ParkingLot>[];
+      } catch (_) {}
     }
+    if (lots.isEmpty) {
+      try {
+        final QuerySnapshot<Map<String, dynamic>> snapshot =
+            await _firestore.collection('parkings').get();
+        lots = _parse(snapshot);
+        if (lots.isNotEmpty && !snapshot.metadata.isFromCache) {
+          await prefs.setInt(
+            _serverSyncKey,
+            DateTime.now().millisecondsSinceEpoch,
+          );
+        }
+      } catch (_) {}
+    }
+    if (lots.isEmpty) return _index?.lots ?? <ParkingLot>[];
+    _index = LotIndex(lots);
+    _lastCacheUpdate = DateTime.now();
+    try {
+      await ParkingMonitor.instance.syncLots(lots);
+    } catch (_) {}
+    return lots;
+  }
+
+  List<ParkingLot> _parse(QuerySnapshot<Map<String, dynamic>> snapshot) {
+    return snapshot.docs
+        .map((QueryDocumentSnapshot<Map<String, dynamic>> doc) {
+          final Map<String, dynamic> data = doc.data();
+          final Object? location = data['location'];
+          final Object? number = data['lotNumber'];
+          if (location is! GeoPoint || number == null) return null;
+          return ParkingLot(
+            id: doc.id,
+            lotNumber: '$number'.trim(),
+            latitude: location.latitude,
+            longitude: location.longitude,
+          );
+        })
+        .whereType<ParkingLot>()
+        .where(
+          (ParkingLot e) =>
+              e.lotNumber.isNotEmpty &&
+              (e.latitude != 0 || e.longitude != 0) &&
+              e.latitude.abs() <= 90 &&
+              e.longitude.abs() <= 180,
+        )
+        .toList();
   }
 
   Future<List<String>> checkProximity(

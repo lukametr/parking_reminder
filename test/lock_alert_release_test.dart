@@ -20,10 +20,13 @@ void main() {
     expect(src.contains('EXIT_BUFFER_METERS = 80.0'), isFalse);
   });
 
-  test('dart session tracker leave buffer defaults to 200 meters', () {
+  test('dart mirror leave buffer is 200 meters', () {
     final String src =
-        File('lib/services/parking_session_tracker.dart').readAsStringSync();
+        File('lib/utils/detection_config.dart').readAsStringSync();
     expect(src.contains('exitBufferMeters = 200'), isTrue);
-    expect(src.contains('exitBufferMeters = 80'), isFalse);
+    final String native = File(
+      'android/app/src/main/kotlin/com/lukacode/sosapp/location/DetectionModels.kt',
+    ).readAsStringSync();
+    expect(native.contains('EXIT_BUFFER_METERS = 200.0'), isTrue);
   });
 }

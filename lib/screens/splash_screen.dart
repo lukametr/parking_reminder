@@ -21,12 +21,14 @@ import 'package:parking_reminder/screens/pharmacy_map_screen.dart';
 import 'package:parking_reminder/screens/police_map_screen.dart';
 import 'package:parking_reminder/screens/shop_map_screen.dart';
 import 'package:parking_reminder/screens/vulcanization_map_screen.dart';
+import 'package:parking_reminder/services/ads_bootstrap.dart';
 import 'package:parking_reminder/services/app_analytics.dart';
 import 'package:parking_reminder/services/notification_service.dart';
 import 'package:parking_reminder/services/parking_monitor.dart';
 import 'package:parking_reminder/services/parking_service.dart';
 import 'package:parking_reminder/services/parking_session_tracker.dart';
 import 'package:parking_reminder/utils/location_disclosure_gate.dart';
+import 'package:parking_reminder/widgets/monitor_health_card.dart';
 import 'package:permission_handler/permission_handler.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:url_launcher/url_launcher.dart';
@@ -60,8 +62,12 @@ class _SplashScreenState extends State<SplashScreen> with WidgetsBindingObserver
   bool _isLoading = true;
   StreamSubscription<MonitorEvent>? _monitorSub;
   String? _promptLots;
-  double _promptLat = 0;
-  double _promptLng = 0;
+  double? _promptLat;
+  double? _promptLng;
+  bool _startingParking = false;
+  late final Future<String?> _backgroundUrl;
+  MonitorHealth? _health;
+  bool _oemOpened = false;
   BannerAd? _banner;
   bool _bannerReady = false;
   bool _showButtons = false;
@@ -87,6 +93,7 @@ class _SplashScreenState extends State<SplashScreen> with WidgetsBindingObserver
     super.initState();
     WidgetsBinding.instance.addObserver(this);
     _session = ParkingSessionTracker(onLeftLot: _onLeftActiveLot);
+    _backgroundUrl = fetchBackgroundImageUrl().catchError((Object _) => null);
     WidgetsBinding.instance.addPostFrameCallback((_) {
       unawaited(_initializeApp());
     });
@@ -96,25 +103,23 @@ class _SplashScreenState extends State<SplashScreen> with WidgetsBindingObserver
     setState(() => _isLoading = true);
     try {
       await NotificationService.initialize(onActionCallback: _onNotificationAction);
-      await _session.restore();
-      if (mounted && _session.activeLot != null) {
-        setState(() => _activeLotLabel = _session.activeLot);
-      }
-      _loadBanner();
+      await _syncSessionLabel();
+      unawaited(_loadBanner());
       if (!await _ensureLocationPermission()) return;
-      await _parkingService.getAllParkings();
-      if (_session.activeLot == null) {
-        await ParkingMonitor.instance.clearSession();
-      }
+      _monitorSub ??= ParkingMonitor.instance.events.listen(_onMonitorEvent);
+      // Native monitoring runs from its own lot cache; the Firestore refresh
+      // must not delay it.
       try {
         await ParkingMonitor.instance.start();
         await AppAnalytics.instance.monitorStarted(ok: true);
       } catch (e) {
         await AppAnalytics.instance.monitorStarted(ok: false);
-        rethrow;
+        debugPrint('monitor start failed: $e');
       }
-      _monitorSub ??= ParkingMonitor.instance.events.listen(_onMonitorEvent);
+      unawaited(_parkingService.getAllParkings());
       await _consumePendingPrompt();
+      await _reportNativePrompts();
+      await _refreshHealth();
     } catch (e) {
       debugPrint('ERROR INITIALIZATION: $e');
     } finally {
@@ -122,7 +127,8 @@ class _SplashScreenState extends State<SplashScreen> with WidgetsBindingObserver
     }
   }
 
-  void _loadBanner() {
+  Future<void> _loadBanner() async {
+    if (!await AdsBootstrap.ensureReady() || !mounted) return;
     _banner = BannerAd(
       size: AdSize.banner,
       adUnitId: AdConfig.bannerId,
@@ -151,26 +157,105 @@ class _SplashScreenState extends State<SplashScreen> with WidgetsBindingObserver
     )..load();
   }
 
+  Future<void> _syncSessionLabel() async {
+    await _session.restore();
+    if (mounted) setState(() => _activeLotLabel = _session.activeLot);
+  }
+
+  /// Native FGS is the only source of stay prompts and leave reminders.
   void _onMonitorEvent(MonitorEvent event) {
-    unawaited(_session.processFix(
-      latitude: event.latitude,
-      longitude: event.longitude,
-    ));
-    if (_session.hasActiveSession) return;
-    // Stay prompts come only from native FGS (`type == prompt`) so decline
-    // cooldown + same-lot silence cannot be bypassed by raw `lots` fixes.
-    if (event.type == 'prompt' && event.lots.isNotEmpty && mounted) {
-      _promptLat = event.latitude;
-      _promptLng = event.longitude;
-      _showParkingNotification(event.lots.join(' ან '));
+    if (event.type == 'left') {
+      final String lot = event.lots.isNotEmpty
+          ? event.lots.first
+          : (_session.activeLot ?? '');
+      unawaited(_session.onNativeLeft(lot));
+      return;
+    }
+    if (event.type == 'prompt' &&
+        event.lots.isNotEmpty &&
+        !_session.hasActiveSession &&
+        mounted) {
+      unawaited(_reportNativePrompts());
+      _showParkingNotification(
+        event.lots.join(' ან '),
+        latitude: event.latitude,
+        longitude: event.longitude,
+      );
     }
   }
 
   Future<void> _consumePendingPrompt() async {
     if (_session.hasActiveSession) return;
-    final String? lots = await ParkingMonitor.instance.consumePendingPrompt();
-    if (lots != null && lots.isNotEmpty && mounted) {
-      _showParkingNotification(lots);
+    final PendingPrompt? pending =
+        await ParkingMonitor.instance.consumePendingPrompt();
+    if (pending != null && mounted) {
+      _showParkingNotification(
+        pending.lots,
+        latitude: pending.latitude,
+        longitude: pending.longitude,
+      );
+    }
+  }
+
+  /// `parking_prompt_shown` counts native prompts, including those shown
+  /// while the Flutter UI was not running.
+  Future<void> _reportNativePrompts() async {
+    try {
+      final int count = await ParkingMonitor.instance.drainPromptCount();
+      for (int i = 0; i < count; i++) {
+        await AppAnalytics.instance.parkingPromptShown(lotOptionCount: 1);
+      }
+    } catch (_) {}
+  }
+
+  static const String _oemOpenedKey = 'oem_power_settings_opened';
+
+  Future<void> _refreshHealth() async {
+    try {
+      final MonitorHealth h = await ParkingMonitor.instance.health();
+      final SharedPreferences prefs = await SharedPreferences.getInstance();
+      if (mounted) {
+        setState(() {
+          _health = h;
+          _oemOpened = prefs.getBool(_oemOpenedKey) == true;
+        });
+      }
+    } catch (_) {}
+  }
+
+  List<HealthIssue> get _healthIssues {
+    final MonitorHealth? h = _health;
+    if (h == null) return const <HealthIssue>[];
+    return healthIssues(h, oemOpened: _oemOpened);
+  }
+
+  Future<void> _onHealthAction(HealthAction action) async {
+    final ParkingMonitor m = ParkingMonitor.instance;
+    try {
+      switch (action) {
+        case HealthAction.restartMonitor:
+          await m.start();
+          await Future<void>.delayed(const Duration(seconds: 1));
+          await _refreshHealth();
+        case HealthAction.locationServices:
+          await Geolocator.openLocationSettings();
+        case HealthAction.appPermissions:
+          await m.openLocationSettings();
+        case HealthAction.notifications:
+          await m.openNotificationSettings();
+        case HealthAction.fullScreenAlerts:
+          await m.openFullScreenIntentSettings();
+        case HealthAction.batteryOptimization:
+          await m.openBatteryOptimizationSettings();
+        case HealthAction.batterySaver:
+          await m.openBatterySaverSettings();
+        case HealthAction.oemPower:
+          final SharedPreferences prefs = await SharedPreferences.getInstance();
+          await prefs.setBool(_oemOpenedKey, true);
+          await m.openOemPowerSettings();
+      }
+    } catch (e) {
+      debugPrint('health action $action failed: $e');
     }
   }
 
@@ -179,6 +264,7 @@ class _SplashScreenState extends State<SplashScreen> with WidgetsBindingObserver
     unawaited(AppAnalytics.instance.parkingSessionLeft());
     setState(() => _activeLotLabel = null);
     OverlayNotification.show(
+      kind: 'left',
       context: context,
       title: 'დატოვეთ ლოტი № $lot',
       message:
@@ -264,27 +350,19 @@ class _SplashScreenState extends State<SplashScreen> with WidgetsBindingObserver
   Future<void> _ensureLockScreenAlertDelivery() async {
     if (!Platform.isAndroid || !mounted) return;
     try {
-      final Map<String, Object?> status =
-          await ParkingMonitor.instance.alertDeliveryStatus();
-      final bool notifOk = status['notificationsAllowed'] == true;
-      final bool fsiOk = status['canUseFullScreenIntent'] == true;
-      final bool battOk = status['ignoringBatteryOptimizations'] == true;
-      debugPrint(
-        'lock-alert status notif=$notifOk fsi=$fsiOk batt=$battOk '
-        'channel=${status['alertChannelId']}',
-      );
-      if (!notifOk) {
-        await Permission.notification.request();
-      }
-      // Prefer FSI first (needed to light the lock screen). Battery opt once.
-      if (!fsiOk) {
+      final MonitorHealth status = await ParkingMonitor.instance.health();
+      debugPrint('monitor health ${status.raw}');
+      // Each system settings screen is opened automatically once; afterwards
+      // the home-screen status card offers it.
+      final SharedPreferences prefs = await SharedPreferences.getInstance();
+      if (!status.canUseFullScreenIntent &&
+          prefs.getBool('asked_fsi_v22') != true) {
+        await prefs.setBool('asked_fsi_v22', true);
         await ParkingMonitor.instance.openFullScreenIntentSettings();
-      } else if (!battOk) {
-        final prefs = await SharedPreferences.getInstance();
-        if (prefs.getBool('asked_battery_opt_v21') != true) {
-          await prefs.setBool('asked_battery_opt_v21', true);
-          await ParkingMonitor.instance.openBatteryOptimizationSettings();
-        }
+      } else if (!status.ignoringBatteryOptimizations &&
+          prefs.getBool('asked_battery_opt_v21') != true) {
+        await prefs.setBool('asked_battery_opt_v21', true);
+        await ParkingMonitor.instance.openBatteryOptimizationSettings();
       }
     } catch (e) {
       debugPrint('lock-alert delivery check failed: $e');
@@ -303,23 +381,19 @@ class _SplashScreenState extends State<SplashScreen> with WidgetsBindingObserver
     );
   }
 
-  void _showParkingNotification(String lotsText) async {
-    if (OverlayNotification.isVisible || _session.hasActiveSession) return;
+  void _showParkingNotification(
+    String lotsText, {
+    double? latitude,
+    double? longitude,
+  }) {
+    if (_session.hasActiveSession || !mounted) return;
+    // A newer prompt replaces an older one; the leave dialog stays on top.
+    if (OverlayNotification.kind == 'left') return;
     _promptLots = lotsText;
-    final prefs = await SharedPreferences.getInstance();
-    final now = DateTime.now().millisecondsSinceEpoch;
-    
-    // შევინახოთ პოპაპის ინფორმაცია
-    await prefs.setString('lastPopupLots', lotsText);
-    await prefs.setInt('lastPopupTimestamp', now);
-    final int lotOptionCount =
-        lotsText.split(' ან ').where((String s) => s.trim().isNotEmpty).length;
-    await AppAnalytics.instance.parkingPromptShown(
-      lotOptionCount: lotOptionCount,
-    );
-    
-    if (mounted) {
-      OverlayNotification.show(
+    _promptLat = latitude;
+    _promptLng = longitude;
+    OverlayNotification.show(
+        kind: 'prompt',
         context: context,
         title: 'ლოტი № $lotsText',
         message:
@@ -333,7 +407,6 @@ class _SplashScreenState extends State<SplashScreen> with WidgetsBindingObserver
         onExit: () => _cancelParking(),
         persistent: true,
       );
-    }
   }
 
   void _onNotificationAction(String action, String? payload) async {
@@ -349,22 +422,8 @@ class _SplashScreenState extends State<SplashScreen> with WidgetsBindingObserver
         await intent.launch();
       }
       
-      // ვაჩვენებთ პოპაპს პარკირების დასაწყებად
-      if (mounted) {
-        OverlayNotification.show(
-          context: context,
-          title: 'ლოტი № $payload',
-          message:
-              'ფასიან პარკირების ადგილზე ხართ. გსურთ დარჩეთ და ოფიციალურ აპში ჩართოთ პარკირება?',
-          duration: const Duration(seconds: 10),
-          icon: const Icon(Icons.directions_car, color: Colors.white, size: 28),
-          confirmLabel: 'გახსენით პარკირების აპი',
-          cancelLabel: 'არ ვჩერდები',
-          onConfirm: () => _startParking(payload ?? ''),
-          onCancel: () => _cancelParking(),
-          onExit: () => _cancelParking(),
-          persistent: true,
-        );
+      if (payload != null && payload.isNotEmpty) {
+        _showParkingNotification(payload);
       }
     } else if (action == 'open_official_app' || action == 'exit') {
       await _openParkingAppOrStore();
@@ -377,9 +436,31 @@ class _SplashScreenState extends State<SplashScreen> with WidgetsBindingObserver
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
     if (state == AppLifecycleState.resumed) {
-      unawaited(ParkingMonitor.instance.start());
-      unawaited(_consumePendingPrompt());
+      unawaited(_onResumed());
     }
+  }
+
+  Future<void> _onResumed() async {
+    final DateTime? shownAt = OverlayNotification.shownAt;
+    if (OverlayNotification.kind == 'prompt' &&
+        shownAt != null &&
+        DateTime.now().difference(shownAt) > const Duration(minutes: 10)) {
+      OverlayNotification.dismiss();
+    }
+    await _syncSessionLabel();
+    // Never start monitoring (or any permission flow) before the prominent
+    // disclosure is accepted and location is granted.
+    if (await isLocationDisclosureAccepted()) {
+      final LocationPermission p = await Geolocator.checkPermission();
+      if (p == LocationPermission.always || p == LocationPermission.whileInUse) {
+        try {
+          await ParkingMonitor.instance.start();
+        } catch (_) {}
+        await _consumePendingPrompt();
+      }
+    }
+    await _reportNativePrompts();
+    await _refreshHealth();
   }
 
   @override
@@ -397,7 +478,7 @@ class _SplashScreenState extends State<SplashScreen> with WidgetsBindingObserver
         children: [
           // ფონი: დინამიური ან asset, ორივეს აქვს fallback და errorBuilder
           FutureBuilder<String?>(
-            future: fetchBackgroundImageUrl(),
+            future: _backgroundUrl,
             builder: (context, snapshot) {
               if (snapshot.connectionState == ConnectionState.waiting) {
                 return const Center(child: CircularProgressIndicator());
@@ -513,6 +594,13 @@ class _SplashScreenState extends State<SplashScreen> with WidgetsBindingObserver
                     ),
                   ],
                 ),
+                if (_healthIssues.isNotEmpty) ...[
+                  const SizedBox(height: 16),
+                  MonitorHealthCard(
+                    issues: _healthIssues,
+                    onAction: (HealthAction a) => unawaited(_onHealthAction(a)),
+                  ),
+                ],
                 if (_activeLotLabel != null) ...[
                   const SizedBox(height: 16),
                   Padding(
@@ -677,7 +765,7 @@ class _SplashScreenState extends State<SplashScreen> with WidgetsBindingObserver
               ],
             ),
           ),
-          if (_bannerReady && _banner != null)
+          if (_bannerReady && _banner != null && !(_health?.keyguardLocked ?? false))
             Positioned(
               left: 0,
               right: 0,
@@ -1034,34 +1122,63 @@ class _SplashScreenState extends State<SplashScreen> with WidgetsBindingObserver
   }
 
   Future<void> _startParking(String lotNumber) async {
+    if (_startingParking) return;
+    _startingParking = true;
     try {
       final bool multiLot = lotNumber.contains(' ან ');
       await AppAnalytics.instance.parkingPromptAccepted(multiLot: multiLot);
-      // Get current position
-      final position = await Geolocator.getCurrentPosition();
-      
-      // Save parking info
-      final mainLot = lotNumber.split(' ან ').first;
+      // Open MSDA first: the session position must not delay or block it.
+      await _openParkingAppOrStore();
+      final (double, double)? pos = await _sessionPosition();
+      if (pos == null) {
+        debugPrint('start parking: no position, session not started');
+        return;
+      }
+      final String mainLot = lotNumber.split(' ან ').first;
       await _parkingService.saveUserParking(
         lotNumber: mainLot,
-        latitude: position.latitude,
-        longitude: position.longitude,
+        latitude: pos.$1,
+        longitude: pos.$2,
         startTime: DateTime.now(),
       );
       await _session.beginSession(
         lotNumber: mainLot,
-        latitude: position.latitude,
-        longitude: position.longitude,
+        latitude: pos.$1,
+        longitude: pos.$2,
       );
       await AppAnalytics.instance.parkingSessionStarted();
       if (mounted) setState(() => _activeLotLabel = mainLot);
-
-      // Try to open parking app
-      await _openParkingAppOrStore();
-      
     } catch (e) {
       debugPrint('Error starting parking: $e');
+    } finally {
+      _startingParking = false;
     }
+  }
+
+  /// The prompt's stop point (where the car is), else a bounded fresh fix,
+  /// else a recent last-known position.
+  Future<(double, double)?> _sessionPosition() async {
+    final double? lat = _promptLat;
+    final double? lng = _promptLng;
+    if (lat != null && lng != null) return (lat, lng);
+    try {
+      final Position p = await Geolocator.getCurrentPosition(
+        locationSettings: const LocationSettings(
+          accuracy: LocationAccuracy.high,
+          timeLimit: Duration(seconds: 8),
+        ),
+      );
+      return (p.latitude, p.longitude);
+    } catch (_) {}
+    try {
+      final Position? p = await Geolocator.getLastKnownPosition();
+      // Old devices may hold a last-known fix from another place entirely.
+      if (p != null &&
+          DateTime.now().difference(p.timestamp) < const Duration(minutes: 2)) {
+        return (p.latitude, p.longitude);
+      }
+    } catch (_) {}
+    return null;
   }
 
   Future<void> _terminateApp() async {
@@ -1127,19 +1244,11 @@ class _SplashScreenState extends State<SplashScreen> with WidgetsBindingObserver
     await AppAnalytics.instance.parkingPromptDeclined();
     await NotificationService.cancelAll();
     OverlayNotification.dismiss();
-    double lat = _promptLat;
-    double lng = _promptLng;
-    if (lat == 0 && lng == 0) {
-      try {
-        final Position pos = await Geolocator.getCurrentPosition();
-        lat = pos.latitude;
-        lng = pos.longitude;
-      } catch (_) {}
-    }
+    final (double, double)? pos = await _sessionPosition();
     await ParkingMonitor.instance.declinePrompt(
       lots: _promptLots ?? '',
-      latitude: lat,
-      longitude: lng,
+      latitude: pos?.$1 ?? 0,
+      longitude: pos?.$2 ?? 0,
     );
     if (mounted) {
       ScaffoldMessenger.of(context).showSnackBar(
