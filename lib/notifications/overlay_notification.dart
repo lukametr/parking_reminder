@@ -9,8 +9,15 @@ class OverlayNotification {
   static OverlayEntry? _overlayEntry;
   static Timer? _dismissTimer;
   static bool _isVisible = false;
+  static String? _kind;
+  static DateTime? _shownAt;
+  static Future<String?>? _background;
 
   static bool get isVisible => _isVisible;
+
+  /// Caller-defined tag of the visible dialog (e.g. `prompt`, `left`).
+  static String? get kind => _isVisible ? _kind : null;
+  static DateTime? get shownAt => _isVisible ? _shownAt : null;
 
   static void show({
     required BuildContext context,
@@ -24,9 +31,17 @@ class OverlayNotification {
     bool persistent = false,
     String confirmLabel = 'პარკირება',
     String cancelLabel = 'არ ვჩერდები',
+    String? kind,
   }) {
     if (_isVisible) dismiss();
     _isVisible = true;
+    _kind = kind;
+    _shownAt = DateTime.now();
+    final Future<String?> background =
+        _background ??= fetchPopupBackgroundUrl().catchError((Object _) {
+      _background = null;
+      return null;
+    });
 
     _overlayEntry = OverlayEntry(builder: (BuildContext ctx) {
       final Size size = MediaQuery.sizeOf(ctx);
@@ -54,7 +69,7 @@ class OverlayNotification {
                     ),
                     clipBehavior: Clip.antiAlias,
                     child: FutureBuilder<String?>(
-                      future: fetchPopupBackgroundUrl(),
+                      future: background,
                       builder: (BuildContext context, AsyncSnapshot<String?> snapshot) {
                         final String? imageUrl = snapshot.data;
                         return Stack(
@@ -180,6 +195,8 @@ class OverlayNotification {
     _overlayEntry?.remove();
     _overlayEntry = null;
     _isVisible = false;
+    _kind = null;
+    _shownAt = null;
   }
 
   static Future<String?> fetchPopupBackgroundUrl() async {

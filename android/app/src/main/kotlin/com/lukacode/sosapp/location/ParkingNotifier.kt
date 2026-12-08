@@ -38,6 +38,8 @@ object ParkingNotifier {
     const val REMINDER_ID = 891
     const val RESUME_ID = 892
     const val EXTRA_RESUME_MONITOR = "resume_monitor"
+    private const val PREF_RESUME_LAST_MS = "resume_notify_last_ms"
+    private const val RESUME_MIN_INTERVAL_MS = 30 * 60_000L
     private const val TAG = "ParkingNotifier"
 
     fun ensureChannels(context: Context) {
@@ -120,6 +122,7 @@ object ParkingNotifier {
             },
             requestCode = 11,
             useFullScreen = shouldUseFullScreenIntent(context),
+            timeoutMs = LotPromptPolicy.PENDING_TTL_MS,
         )
     }
 
@@ -143,6 +146,8 @@ object ParkingNotifier {
             },
             requestCode = 12,
             useFullScreen = shouldUseFullScreenIntent(context),
+            // No timeout: the session is already closed, this is the only reminder.
+            timeoutMs = null,
         )
     }
 
@@ -156,6 +161,14 @@ object ParkingNotifier {
             Log.w(TAG, "resume notify skipped — POST_NOTIFICATIONS not granted")
             return
         }
+        val prefs = context.getSharedPreferences(ParkingMonitorService.PREFS, Context.MODE_PRIVATE)
+        val now = System.currentTimeMillis()
+        val last = prefs.getLong(PREF_RESUME_LAST_MS, 0L)
+        if (now - last in 0 until RESUME_MIN_INTERVAL_MS) {
+            Log.i(TAG, "resume notify rate-limited")
+            return
+        }
+        prefs.edit().putLong(PREF_RESUME_LAST_MS, now).apply()
         val launch = PendingIntent.getActivity(
             context,
             13,
@@ -170,7 +183,7 @@ object ParkingNotifier {
             pendingFlags(),
         )
         val body = "შეეხეთ მონიტორინგის გასაგრძელებლად (ფონური შეზღუდვა)"
-        val n = NotificationCompat.Builder(context, CHANNEL_ALERTS)
+        val n = NotificationCompat.Builder(context, CHANNEL_MONITOR)
             .setContentTitle("პარკინგის მონიტორინგი შეჩერდა")
             .setContentText(body)
             .setStyle(NotificationCompat.BigTextStyle().bigText(body))
@@ -179,9 +192,9 @@ object ParkingNotifier {
             .setContentIntent(launch)
             .setCategory(NotificationCompat.CATEGORY_RECOMMENDATION)
             .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
-            .setPriority(NotificationCompat.PRIORITY_HIGH)
-            .setSound(alertSoundUri(context))
-            .setDefaults(NotificationCompat.DEFAULT_VIBRATE or NotificationCompat.DEFAULT_LIGHTS)
+            .setPriority(NotificationCompat.PRIORITY_DEFAULT)
+            .setOnlyAlertOnce(true)
+            .setSilent(true)
             .build()
         notifySafe(context, RESUME_ID, n)
     }
@@ -253,6 +266,7 @@ object ParkingNotifier {
         intent: Intent,
         requestCode: Int,
         useFullScreen: Boolean = true,
+        timeoutMs: Long? = null,
     ) {
         ensureChannels(context)
         if (!notificationsAllowed(context)) {
@@ -285,7 +299,7 @@ object ParkingNotifier {
             .setSound(sound)
             .setDefaults(NotificationCompat.DEFAULT_VIBRATE or NotificationCompat.DEFAULT_LIGHTS)
             .setOnlyAlertOnce(false)
-            .setTimeoutAfter(120_000L)
+        if (timeoutMs != null) builder.setTimeoutAfter(timeoutMs)
         if (applyFsi) {
             // High-priority FSI can light the lock screen / show over keyguard.
             builder.setFullScreenIntent(pi, true)

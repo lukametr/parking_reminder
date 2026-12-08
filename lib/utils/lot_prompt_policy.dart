@@ -1,14 +1,18 @@
 import 'lot_index.dart';
 
-/// Stay-prompt rules: 10s dwell is applied by the caller; this class is
-/// global 10-minute cooldown + same-lot silence until the user leaves.
+/// Mirror of native `LotPromptPolicy.kt` (the FGS is authoritative):
+/// decline → 10-minute global cooldown; ignored prompt → 5-minute cooldown;
+/// either way the same lot stays silent until the user leaves it.
+/// The 10s dwell and "left the vehicle" rule live in `StayDetector`.
 class LotPromptPolicy {
   LotPromptPolicy({
     this.globalCooldown = const Duration(minutes: 10),
+    this.ignoredCooldown = const Duration(minutes: 5),
     this.leaveMeters = 50,
   });
 
   final Duration globalCooldown;
+  final Duration ignoredCooldown;
   final double leaveMeters;
 
   DateTime? suppressUntil;
@@ -21,9 +25,29 @@ class LotPromptPolicy {
     required double latitude,
     required double longitude,
     DateTime? now,
-  }) {
+  }) =>
+      _silence(lots, latitude, longitude, globalCooldown, now);
+
+  /// A prompt was shown; until it is answered, treat it like a short decline.
+  void notePrompted({
+    required Iterable<String> lots,
+    required double latitude,
+    required double longitude,
+    DateTime? now,
+  }) =>
+      _silence(lots, latitude, longitude, ignoredCooldown, now);
+
+  void _silence(
+    Iterable<String> lots,
+    double latitude,
+    double longitude,
+    Duration cooldown,
+    DateTime? now,
+  ) {
     final DateTime t = now ?? DateTime.now();
-    suppressUntil = t.add(globalCooldown);
+    final DateTime until = t.add(cooldown);
+    final DateTime? current = suppressUntil;
+    if (current == null || until.isAfter(current)) suppressUntil = until;
     declinedLots
       ..clear()
       ..addAll(lots.where((String e) => e.isNotEmpty));
@@ -59,14 +83,8 @@ class LotPromptPolicy {
     return until != null && now.isBefore(until);
   }
 
-  bool canPrompt({
-    required List<String> lots,
-    required double latitude,
-    required double longitude,
-    DateTime? now,
-  }) {
+  bool canPrompt({required List<String> lots, DateTime? now}) {
     final DateTime t = now ?? DateTime.now();
-    noteFix(nearbyLots: lots, latitude: latitude, longitude: longitude);
     if (lots.isEmpty) return false;
     if (inGlobalCooldown(t)) return false;
     if (lots.any(declinedLots.contains)) return false;

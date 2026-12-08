@@ -55,9 +55,13 @@ class AppAnalytics with WidgetsBindingObserver {
     if (!_ready) return;
     switch (state) {
       case AppLifecycleState.resumed:
+        // Shade/dialog/permission prompts go inactive -> resumed without
+        // leaving the screen; that is not a new foreground.
+        if (_foregroundSince != null) return;
         _foregroundSince = DateTime.now();
         unawaited(logEvent(AnalyticsEvents.appForeground));
       case AppLifecycleState.inactive:
+        break;
       case AppLifecycleState.paused:
       case AppLifecycleState.hidden:
       case AppLifecycleState.detached:
