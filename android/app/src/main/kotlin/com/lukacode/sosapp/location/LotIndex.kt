@@ -28,7 +28,8 @@ class LotIndex(
     fun nearby(lat: Double, lng: Double, radiusMeters: Double): List<ParkingLotPoint> {
         val i0 = kotlin.math.floor(lat / cellDegrees).toInt()
         val j0 = kotlin.math.floor(lng / cellDegrees).toInt()
-        val cellMeters = cellDegrees * 111_000.0
+        // Longitude cells are narrower than latitude cells away from the equator.
+        val cellMeters = cellDegrees * 111_000.0 * cos(Math.toRadians(lat)).coerceAtLeast(0.1)
         val ring = kotlin.math.max(1, kotlin.math.ceil(radiusMeters / cellMeters).toInt() + 1)
         val out = ArrayList<ParkingLotPoint>()
         for (di in -ring..ring) {

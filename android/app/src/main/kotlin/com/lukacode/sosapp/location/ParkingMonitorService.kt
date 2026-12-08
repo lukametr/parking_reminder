@@ -48,6 +48,7 @@ class ParkingMonitorService : Service() {
     private val stay = StayDetector { lat, lng, r -> index.nearby(lat, lng, r).firstOrNull() }
     private var leave: LeaveDetector? = null
     private val gps = GpsModePolicy()
+    private val fixFilter = FixFilter()
     private var appliedMode: GpsModePolicy.Mode? = null
     private var lastModeChangeMs = 0L
     private val promptPolicy by lazy { LotPromptPolicy(PrefsStore(prefs())) }
@@ -237,16 +238,32 @@ class ParkingMonitorService : Service() {
         }
     }
 
-    private fun toFix(loc: Location): Fix = Fix(
-        lat = loc.latitude,
-        lng = loc.longitude,
-        accuracyM = if (loc.hasAccuracy()) loc.accuracy.toDouble() else null,
-        speedMps = if (loc.hasSpeed() && loc.speed >= 0f) loc.speed.toDouble() else null,
-        timeMs = SystemClock.elapsedRealtime(),
-    )
+    private fun toRaw(loc: Location): FixFilter.Raw {
+        val nanos = loc.elapsedRealtimeNanos
+        @Suppress("DEPRECATION")
+        val mock = if (Build.VERSION.SDK_INT >= 31) loc.isMock else loc.isFromMockProvider
+        return FixFilter.Raw(
+            lat = loc.latitude,
+            lng = loc.longitude,
+            accuracyM = if (loc.hasAccuracy()) loc.accuracy.toDouble() else null,
+            speedMps = if (loc.hasSpeed()) loc.speed.toDouble() else null,
+            // Some old providers report 0; then only the receipt time is known.
+            fixTimeMs = if (nanos > 0L) nanos / 1_000_000L else null,
+            nowMs = SystemClock.elapsedRealtime(),
+            isMock = mock,
+        )
+    }
 
     private fun onLocation(loc: Location) {
-        val fix = toFix(loc)
+        val fix = fixFilter.accept(toRaw(loc))
+        if (fix == null) {
+            Log.i(
+                TAG,
+                "fix rejected ${fixFilter.lastVerdict} provider=${loc.provider} " +
+                    "acc=${if (loc.hasAccuracy()) loc.accuracy else -1f}",
+            )
+            return
+        }
         val acc = fix.accuracyM
         if (acc != null && acc <= DetectionConfig.STAY_MAX_ACCURACY_M) {
             val near = index.nearby(fix.lat, fix.lng, DetectionConfig.MATCH_RADIUS_M)

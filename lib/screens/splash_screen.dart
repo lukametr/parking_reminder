@@ -1101,7 +1101,7 @@ class _SplashScreenState extends State<SplashScreen> with WidgetsBindingObserver
   }
 
   /// The prompt's stop point (where the car is), else a bounded fresh fix,
-  /// else the last known position.
+  /// else a recent last-known position.
   Future<(double, double)?> _sessionPosition() async {
     final double? lat = _promptLat;
     final double? lng = _promptLng;
@@ -1117,7 +1117,11 @@ class _SplashScreenState extends State<SplashScreen> with WidgetsBindingObserver
     } catch (_) {}
     try {
       final Position? p = await Geolocator.getLastKnownPosition();
-      if (p != null) return (p.latitude, p.longitude);
+      // Old devices may hold a last-known fix from another place entirely.
+      if (p != null &&
+          DateTime.now().difference(p.timestamp) < const Duration(minutes: 2)) {
+        return (p.latitude, p.longitude);
+      }
     } catch (_) {}
     return null;
   }

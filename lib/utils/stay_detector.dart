@@ -4,6 +4,8 @@ import 'lot_index.dart';
 
 /// Dart mirror of native `StayDetector.kt` (the FGS is authoritative):
 /// drive → ≥10 s stopped on one lot → leave the vehicle → prompt.
+/// Fixes must already pass native `FixFilter.kt` (no stale, mock,
+/// accuracy-less or teleporting fixes).
 class StayPrompt {
   const StayPrompt(this.lot, this.lat, this.lng);
   final ParkingLot lot;

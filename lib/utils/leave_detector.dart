@@ -7,6 +7,8 @@ import 'lot_index.dart';
 /// fires once when the car is driven (AR vehicle and/or sustained speed)
 /// more than [DetectionConfig.exitBufferMeters] from the parked point.
 /// Walking away never fires.
+/// Fixes must already pass native `FixFilter.kt` (no stale, mock,
+/// accuracy-less or teleporting fixes).
 class LeaveDetector {
   LeaveDetector({required this.parkLat, required this.parkLng});
 
