@@ -1,6 +1,7 @@
 package com.lukacode.sosapp.location
 
 import android.Manifest
+import android.annotation.SuppressLint
 import android.app.ActivityManager
 import android.app.ForegroundServiceStartNotAllowedException
 import android.app.NotificationManager
@@ -667,6 +668,7 @@ class ParkingMonitorService : Service() {
          * synchronous, so no broadcast can wake the app after a shutdown even if
          * the process is killed before Play Services processes the removal.
          */
+        @SuppressLint("MissingPermission") // SecurityException is caught below.
         fun unregisterActivity(context: Context) {
             val client = ActivityRecognition.getClient(context)
             val updates = activityPendingIntent(context)

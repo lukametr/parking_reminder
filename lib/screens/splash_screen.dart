@@ -27,6 +27,7 @@ import 'package:parking_reminder/services/parking_monitor.dart';
 import 'package:parking_reminder/services/parking_service.dart';
 import 'package:parking_reminder/services/parking_session_tracker.dart';
 import 'package:parking_reminder/utils/location_disclosure_gate.dart';
+import 'package:parking_reminder/widgets/monitor_health_card.dart';
 import 'package:permission_handler/permission_handler.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:url_launcher/url_launcher.dart';
@@ -65,6 +66,7 @@ class _SplashScreenState extends State<SplashScreen> with WidgetsBindingObserver
   bool _startingParking = false;
   late final Future<String?> _backgroundUrl;
   MonitorHealth? _health;
+  bool _oemOpened = false;
   BannerAd? _banner;
   bool _bannerReady = false;
   bool _showButtons = false;
@@ -204,11 +206,55 @@ class _SplashScreenState extends State<SplashScreen> with WidgetsBindingObserver
     } catch (_) {}
   }
 
+  static const String _oemOpenedKey = 'oem_power_settings_opened';
+
   Future<void> _refreshHealth() async {
     try {
       final MonitorHealth h = await ParkingMonitor.instance.health();
-      if (mounted) setState(() => _health = h);
+      final SharedPreferences prefs = await SharedPreferences.getInstance();
+      if (mounted) {
+        setState(() {
+          _health = h;
+          _oemOpened = prefs.getBool(_oemOpenedKey) == true;
+        });
+      }
     } catch (_) {}
+  }
+
+  List<HealthIssue> get _healthIssues {
+    final MonitorHealth? h = _health;
+    if (h == null) return const <HealthIssue>[];
+    return healthIssues(h, oemOpened: _oemOpened);
+  }
+
+  Future<void> _onHealthAction(HealthAction action) async {
+    final ParkingMonitor m = ParkingMonitor.instance;
+    try {
+      switch (action) {
+        case HealthAction.restartMonitor:
+          await m.start();
+          await Future<void>.delayed(const Duration(seconds: 1));
+          await _refreshHealth();
+        case HealthAction.locationServices:
+          await Geolocator.openLocationSettings();
+        case HealthAction.appPermissions:
+          await m.openLocationSettings();
+        case HealthAction.notifications:
+          await m.openNotificationSettings();
+        case HealthAction.fullScreenAlerts:
+          await m.openFullScreenIntentSettings();
+        case HealthAction.batteryOptimization:
+          await m.openBatteryOptimizationSettings();
+        case HealthAction.batterySaver:
+          await m.openBatterySaverSettings();
+        case HealthAction.oemPower:
+          final SharedPreferences prefs = await SharedPreferences.getInstance();
+          await prefs.setBool(_oemOpenedKey, true);
+          await m.openOemPowerSettings();
+      }
+    } catch (e) {
+      debugPrint('health action $action failed: $e');
+    }
   }
 
   void _onLeftActiveLot(String lot) {
@@ -546,6 +592,13 @@ class _SplashScreenState extends State<SplashScreen> with WidgetsBindingObserver
                     ),
                   ],
                 ),
+                if (_healthIssues.isNotEmpty) ...[
+                  const SizedBox(height: 16),
+                  MonitorHealthCard(
+                    issues: _healthIssues,
+                    onAction: (HealthAction a) => unawaited(_onHealthAction(a)),
+                  ),
+                ],
                 if (_activeLotLabel != null) ...[
                   const SizedBox(height: 16),
                   Padding(
