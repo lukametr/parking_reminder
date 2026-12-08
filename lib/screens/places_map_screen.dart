@@ -372,7 +372,7 @@ class _PlacesMapScreenState extends State<PlacesMapScreen> {
                   Positioned(
                     top: 12,
                     left: 12,
-                    right: 12,
+                    right: 64,
                     child: Card(
                       color: Colors.amber.shade100,
                       child: Padding(
