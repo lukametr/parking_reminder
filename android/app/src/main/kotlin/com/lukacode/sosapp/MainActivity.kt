@@ -176,6 +176,7 @@ class MainActivity : FlutterActivity() {
                     }
                     "drainPromptCount" -> result.success(ParkingMonitorService.drainPromptCount(this))
                     "warmUpWebView" -> result.success(warmUpWebView())
+                    "unlockDevice" -> unlockDevice(result)
                     else -> result.notImplemented()
                 }
             }
@@ -252,6 +253,38 @@ class MainActivity : FlutterActivity() {
                 kg?.requestDismissKeyguard(this, null)
             } catch (_: Exception) {
             }
+        }
+    }
+
+    /**
+     * Shows the PIN / fingerprint bouncer when the prompt is on top of the lock screen.
+     * Another app started from a show-when-locked activity opens behind the keyguard,
+     * so MSDA must be launched only after this reports true.
+     */
+    private fun unlockDevice(result: MethodChannel.Result) {
+        val kg = getSystemService(KeyguardManager::class.java)
+        if (kg == null || !kg.isKeyguardLocked || Build.VERSION.SDK_INT < Build.VERSION_CODES.O) {
+            result.success(true)
+            return
+        }
+        var answered = false
+        fun answer(unlocked: Boolean) {
+            if (answered) return
+            answered = true
+            result.success(unlocked)
+        }
+        try {
+            kg.requestDismissKeyguard(
+                this,
+                object : KeyguardManager.KeyguardDismissCallback() {
+                    override fun onDismissSucceeded() = answer(true)
+                    override fun onDismissCancelled() = answer(false)
+                    override fun onDismissError() = answer(false)
+                },
+            )
+        } catch (e: Exception) {
+            Log.w("MainActivity", "requestDismissKeyguard failed", e)
+            answer(false)
         }
     }
 

@@ -1082,6 +1082,8 @@ class _SplashScreenState extends State<SplashScreen> with WidgetsBindingObserver
     try {
       final bool multiLot = lotNumber.contains(' ან ');
       await AppAnalytics.instance.parkingPromptAccepted(multiLot: multiLot);
+      // Over the lock screen MSDA would open hidden behind the keyguard.
+      await ParkingMonitor.instance.unlockDevice();
       // Open MSDA first: the session position must not delay or block it.
       await _openParkingAppOrStore();
       final (double, double)? pos = await _sessionPosition();

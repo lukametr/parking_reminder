@@ -82,3 +82,11 @@ Implementation notes / assumptions (2026-12-08):
 - Ported PR #6 `NearbyPlacesScreen` onto the 1.1.16 line (it was lost when 1.1.14 branched from `ios-codemagic` without PR #6).
 - Kept from PR #13: `ExternalMaps` navigation fallback (Google Maps `google.navigation:` → `geo:` app → browser Google Maps), `<queries>`, map always visible with status cards over it.
 - Removed: `google_maps_flutter`, Places/Directions REST, `MapsConfig`, manifest `com.google.android.geo.API_KEY`, iOS `GMSApiKey`.
+
+## Release 1.1.17+23 (2026-12-08)
+
+- Scope: audit fixes (PR #14 line) + OSM services map (PR #13), base `ios-codemagic`. Production target **1.1.17+23**.
+- Emulator release test found and fixed:
+  - Accepting the stay prompt on a PIN-locked phone opened MSDA hidden behind the keyguard (user saw only the lock screen). Now the PIN/fingerprint prompt is requested first (`unlockDevice`, 60 s timeout) and MSDA opens after unlock; if the user cancels, MSDA still opens behind the keyguard as before.
+  - GA4 `app_background` is a Firebase-reserved event name and was rejected on every minimize → renamed `app_backgrounded`.
+- Known platform behaviour (no change): after a reboot with a PIN, monitoring starts only after the first unlock (Android direct boot withholds `BOOT_COMPLETED`).

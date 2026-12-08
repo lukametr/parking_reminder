@@ -178,6 +178,22 @@ class ParkingMonitor {
     return await _methods.invokeMethod<bool>('openOemPowerSettings') ?? false;
   }
 
+  /// Asks for the PIN / fingerprint when the phone is locked; true when unlocked.
+  /// Gives up after [timeout] so a prompt left on the lock screen cannot hang.
+  Future<bool> unlockDevice({
+    Duration timeout = const Duration(seconds: 60),
+  }) async {
+    if (!_android) return true;
+    try {
+      return await _methods
+              .invokeMethod<bool>('unlockDevice')
+              .timeout(timeout, onTimeout: () => false) ??
+          false;
+    } on PlatformException {
+      return false;
+    }
+  }
+
   Future<String?> ensureAlertChannels() async {
     if (!_android) return null;
     return _methods.invokeMethod<String>('ensureAlertChannels');
