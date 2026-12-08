@@ -25,7 +25,7 @@ Package: `com.lukacode.sosapp` only (never TinDoger).
 
 - Leave-parking reminder when GPS is ≈ **200 m** from the parked point (was ≈80 m).
 - Native: `ParkingMonitorService.EXIT_BUFFER_METERS = 200.0`.
-- Dart mirror: `ParkingSessionTracker.exitBufferMeters = 200`.
+- Dart mirror: `DetectionConfig.exitBufferMeters = 200` (see 2026-12-08: driving away required).
 - Unchanged: 10s dwell, 5–8 m nearest-lot match, decline cooldown, lock-screen FSI/beep.
 
 ## Lock-screen parking alert (2026-11-18)
@@ -50,3 +50,19 @@ Package: `com.lukacode.sosapp` only (never TinDoger).
 - Production line branch: `ios-codemagic` (not `main` — divergent history).
 - Current release target: **1.1.16+22**, targetSdk **36**.
 - Analytics PR bases on latest product tip (`cursor/leave-exit-200m-2403` / 1.1.16+22).
+
+## Audit fixes — behavior decisions (2026-12-08, LM, verbatim)
+
+- Leave reminder: fire only when the app detects driving away (activity recognition IN_VEHICLE and/or sustained speed) AND distance from the lot > 200 m. Walking 200 m must not trigger it.
+- Traffic/red light: require exiting the vehicle (activity transition IN_VEHICLE exit / ON_FOOT) plus the 10 s dwell; add a cooldown after an ignored prompt.
+- GPS: adaptive mode (frequent while driving, sparse while stationary) plus filtering of bad-accuracy fixes; treat missing speed as unknown, not 0.
+
+Implementation notes / assumptions (2026-12-08):
+
+- Native FGS is the single source of truth for stay prompts, the session and the leave reminder; Dart only mirrors (`lib/utils/stay_detector.dart`, `leave_detector.dart`).
+- Ignored-prompt cooldown: **5 min** (decline stays 10 min). Without Activity Recognition (or AR silent > 10 min) the exit signal falls back to walking ≥ 25 m away from the stop.
+- Fixes are rejected when stale (> 20 s), mock, without/zero accuracy, replayed, or implying > 70 m/s; missing speed is derived from consecutive fixes when possible, otherwise unknown.
+- GPS: FAST = high accuracy 3 s; SPARSE = balanced 30 s after 2 min still.
+- Battery/OEM: home-screen status card (Georgian) lists blocking settings with a button to each system screen; FSI and battery-optimization screens open automatically once each.
+- Ads: Mobile Ads starts after the first frame, after WebView is initialized on the UI thread; no ads if WebView is unavailable (Android 8 white-screen deadlock).
+- No version bump and no Play upload for this work.
