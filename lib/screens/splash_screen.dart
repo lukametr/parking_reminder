@@ -21,6 +21,7 @@ import 'package:parking_reminder/screens/pharmacy_map_screen.dart';
 import 'package:parking_reminder/screens/police_map_screen.dart';
 import 'package:parking_reminder/screens/shop_map_screen.dart';
 import 'package:parking_reminder/screens/vulcanization_map_screen.dart';
+import 'package:parking_reminder/services/ads_bootstrap.dart';
 import 'package:parking_reminder/services/app_analytics.dart';
 import 'package:parking_reminder/services/notification_service.dart';
 import 'package:parking_reminder/services/parking_monitor.dart';
@@ -103,7 +104,7 @@ class _SplashScreenState extends State<SplashScreen> with WidgetsBindingObserver
     try {
       await NotificationService.initialize(onActionCallback: _onNotificationAction);
       await _syncSessionLabel();
-      _loadBanner();
+      unawaited(_loadBanner());
       if (!await _ensureLocationPermission()) return;
       _monitorSub ??= ParkingMonitor.instance.events.listen(_onMonitorEvent);
       // Native monitoring runs from its own lot cache; the Firestore refresh
@@ -126,7 +127,8 @@ class _SplashScreenState extends State<SplashScreen> with WidgetsBindingObserver
     }
   }
 
-  void _loadBanner() {
+  Future<void> _loadBanner() async {
+    if (!await AdsBootstrap.ensureReady() || !mounted) return;
     _banner = BannerAd(
       size: AdSize.banner,
       adUnitId: AdConfig.bannerId,

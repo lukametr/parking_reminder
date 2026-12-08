@@ -34,16 +34,32 @@ class FixFilter {
         val v = judge(r)
         lastVerdict = v
         if (v != Verdict.OK) return null
+        val timeMs = r.fixTimeMs ?: r.nowMs
         val f = Fix(
             lat = r.lat,
             lng = r.lng,
             accuracyM = r.accuracyM,
-            speedMps = r.speedMps?.takeIf { it >= 0.0 && it.isFinite() },
-            timeMs = r.fixTimeMs ?: r.nowMs,
+            speedMps = r.speedMps?.takeIf { it >= 0.0 && it.isFinite() }
+                ?: derivedSpeed(r, timeMs),
+            timeMs = timeMs,
         )
         last = f
         jumpRejects = 0
         return f
+    }
+
+    /**
+     * Many older providers omit speed. Estimate it from the previous accepted
+     * fix, discounting half of both accuracy radii so GPS jitter while parked
+     * does not read as movement. Null when there is no recent fix to compare.
+     */
+    private fun derivedSpeed(r: Raw, timeMs: Long): Double? {
+        val prev = last ?: return null
+        val dtMs = timeMs - prev.timeMs
+        if (dtMs <= 0L || dtMs > DERIVE_MAX_GAP_MS) return null
+        val d = LotIndex.haversineMeters(prev.lat, prev.lng, r.lat, r.lng)
+        val jitter = 0.5 * ((r.accuracyM ?: 0.0) + (prev.accuracyM ?: 0.0))
+        return (d - jitter).coerceAtLeast(0.0) / (dtMs / 1000.0)
     }
 
     fun reset() {
@@ -84,5 +100,6 @@ class FixFilter {
         const val MAX_AGE_MS = 20_000L
         const val MAX_SPEED_MPS = 70.0
         const val JUMP_RESET_AFTER = 3
+        const val DERIVE_MAX_GAP_MS = 15_000L
     }
 }

@@ -65,6 +65,16 @@ class FixFilterTest {
     }
 
     @Test
+    fun missingSpeedIsDerivedFromThePreviousFix() {
+        assertNull(f.accept(raw(0.0, tSec = 0.0, speed = null))!!.speedMps)
+        val parked = f.accept(raw(3.0, tSec = 2.0, acc = 6.0, speed = null))!!.speedMps!!
+        assertEquals(0.0, parked, 1e-9)
+        val driving = f.accept(raw(39.0, tSec = 5.0, acc = 6.0, speed = null))!!.speedMps!!
+        assertEquals(10.0, driving, 0.2)
+        assertNull(f.accept(raw(40.0, tSec = 30.0, speed = null))!!.speedMps)
+    }
+
+    @Test
     fun teleportJumpIsRejectedButDrivingIsNot() {
         assertNotNull(f.accept(raw(0.0, tSec = 0.0)))
         assertNotNull(f.accept(raw(45.0, tSec = 3.0, speed = 15.0)))

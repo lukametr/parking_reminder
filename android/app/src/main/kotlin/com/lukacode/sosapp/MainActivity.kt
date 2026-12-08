@@ -11,6 +11,8 @@ import android.os.Bundle
 import android.os.PowerManager
 import android.os.Process
 import android.provider.Settings
+import android.util.Log
+import android.webkit.WebSettings
 import androidx.core.location.LocationManagerCompat
 import kotlin.system.exitProcess
 import com.lukacode.sosapp.location.MonitorBridge
@@ -173,6 +175,7 @@ class MainActivity : FlutterActivity() {
                         result.success(ParkingMonitorService.consumePendingPrompt(this))
                     }
                     "drainPromptCount" -> result.success(ParkingMonitorService.drainPromptCount(this))
+                    "warmUpWebView" -> result.success(warmUpWebView())
                     else -> result.notImplemented()
                 }
             }
@@ -187,6 +190,22 @@ class MainActivity : FlutterActivity() {
                     MonitorBridge.sink = null
                 }
             })
+    }
+
+    /**
+     * Initializes WebView on the main thread before the Mobile Ads SDK touches it.
+     * Old WebView builds (e.g. Chromium 69 on Android 8) initialize only on the UI
+     * thread: when MobileAds.initialize does it from a worker thread while
+     * BannerAd.load waits on the SDK lock on the UI thread, the app deadlocks
+     * (white screen / ANR). False when WebView is missing or disabled; ads are
+     * then skipped.
+     */
+    private fun warmUpWebView(): Boolean = try {
+        WebSettings.getDefaultUserAgent(this)
+        true
+    } catch (e: Throwable) {
+        Log.w("MainActivity", "WebView unavailable, ads disabled", e)
+        false
     }
 
     private fun monitorHealth(): Map<String, Any?> {
