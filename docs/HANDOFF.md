@@ -2,23 +2,19 @@
 
 ## Current goal
 
-Audit fixes (all findings) + LM reports: wrong lot on old phones, Battery Saver/OEM power saving, Android 8 white screen. Branch `cursor/audit-fixes-c8cc`, stacked on PR #11.
+Release **1.1.17+23** for Google Play Production. Branch `cursor/release-1-1-17-be52` = audit fixes (PR #14 on #11 on #10) + OSM services map (PR #13), base `ios-codemagic`.
 
 ## Done
 
-- Native detectors: StayDetector (drive → 10 s dwell → vehicle exit), LeaveDetector (driving + > 200 m), GpsModePolicy (adaptive), FixFilter (stale/mock/no-accuracy/jump, derived speed). Kotlin unit tests (47) + Dart mirrors/tests (40).
-- Native owns session + leave notification; Dart mirrors; Firestore lots cached 24 h.
-- Health card for Battery Saver / permissions / OEM autostart / FSI.
-- Android 8: AdMob/WebView startup deadlock fixed (WebView warm-up on UI thread, then MobileAds, then banner).
-- Emulator checks: API 34 Battery Saver + screen off + deep Doze (prompt + leave fired, killed process restarted as location FGS); API 26 renders, monitors, matches the right lot.
+- Audit fixes: native StayDetector (drive → 10 s dwell → vehicle exit), LeaveDetector (driving + > 200 m), adaptive GPS, FixFilter; native owns session + leave notification; Health card for Battery Saver / OEM; Android 8 AdMob/WebView startup deadlock fix.
+- Services map: OSM `NearbyPlacesScreen` (Overpass + Nominatim, 2.5/5/10 km) + `ExternalMaps` navigation fallback; Google Maps SDK / Places / Maps key removed.
+- Merged #13 into the audit line (conflicts: imports in `splash_screen.dart`, DECISIONS/HANDOFF docs).
 
 ## Next
 
-- On-device: AR transitions in a real car (red light vs parking), OEM killers (Xiaomi/Samsung/Huawei), FSI on locked phones, a real old phone with outdated WebView.
-- Release when approved (no version bump in this branch).
+- Play upload of the 1.1.17 AAB (separate worker).
+- On-device: AR transitions in a real car, OEM killers (Xiaomi/Samsung/Huawei), FSI on a locked real phone, a real old phone with outdated WebView.
 
 ## Files touched
 
-- `android/app/src/main/kotlin/com/lukacode/sosapp/**`, `android/app/src/test/**`, `android/app/build.gradle.kts`, `AndroidManifest.xml`
-- `lib/main.dart`, `lib/screens/splash_screen.dart`, `lib/services/*`, `lib/utils/*`, `lib/widgets/monitor_health_card.dart`, `lib/notifications/overlay_notification.dart`
-- `test/*`, `docs/*`
+- `docs/*`, `lib/screens/splash_screen.dart` (merge), `android/app/build.gradle.kts`, `pubspec.yaml` (version)

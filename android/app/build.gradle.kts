@@ -14,10 +14,6 @@ val localFile = rootProject.file("local.properties")
 if (localFile.exists()) {
     localFile.inputStream().use { localProps.load(it) }
 }
-// Env or android/local.properties only — never commit a key.
-val mapsKey: String = (System.getenv("MAPS_API_KEY")
-    ?: localProps.getProperty("MAPS_API_KEY", "")
-    ?: "").trim()
 
 android {
     namespace = "com.lukacode.sosapp"
@@ -31,7 +27,6 @@ android {
         versionCode = 22
         versionName = "1.1.16"
         multiDexEnabled = true
-        manifestPlaceholders["MAPS_API_KEY"] = mapsKey
     }
 
     compileOptions {
