@@ -28,6 +28,12 @@
 -keep class com.google.firebase.crashlytics.** { *; }
 -dontwarn com.google.firebase.crashlytics.**
 
+# Firebase Analytics / GA4
+-keep class com.google.firebase.analytics.** { *; }
+-keep class com.google.android.gms.measurement.** { *; }
+-dontwarn com.google.firebase.analytics.**
+-dontwarn com.google.android.gms.measurement.**
+
 # AdMob / Maps
 -keep class com.google.android.gms.ads.** { *; }
 -keep class com.google.android.gms.maps.** { *; }

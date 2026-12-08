@@ -1,13 +1,12 @@
-import 'dart:async';
 import 'dart:ui';
 
 import 'package:firebase_core/firebase_core.dart';
 import 'package:firebase_crashlytics/firebase_crashlytics.dart';
 import 'package:flutter/material.dart';
-import 'package:google_mobile_ads/google_mobile_ads.dart';
 
 import 'firebase_options.dart';
 import 'screens/splash_screen.dart';
+import 'services/app_analytics.dart';
 import 'services/notification_service.dart';
 
 Future<void> main() async {
@@ -20,13 +19,14 @@ Future<void> main() async {
     return true;
   };
 
+  await AppAnalytics.instance.initialize();
+
   await NotificationService.initialize(
     onActionCallback: (String action, String? payload) {
       SplashScreen.handleNotificationAction(action, payload);
     },
   );
 
-  unawaited(MobileAds.instance.initialize());
 
   runApp(const MyApp());
 }
