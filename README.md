@@ -7,8 +7,7 @@ Lots are loaded from Firebase Firestore collection `parkings`. Monitoring uses a
 ## Run
 
 ```bash
-# Maps/Places: put MAPS_API_KEY in android/local.properties (see android/maps.properties.example).
-# Rotate the old public GitHub key before production.
+# Services map uses OpenStreetMap (Overpass + Nominatim); no Maps API key needed.
 flutter pub get
 flutter test
 flutter build apk --debug

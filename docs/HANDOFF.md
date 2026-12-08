@@ -2,28 +2,26 @@
 
 ## Current goal
 
-Fix service maps not opening / not visible and add external Maps fallback (branch `cursor/maps-open-fix-6d28`, base `cursor/firebase-ga4-analytics-f459`).
+Services map works for users: OSM map (PR #6 port) + external Google Maps navigation fallback. Branch `cursor/maps-open-fix-6d28` (PR #13), base `cursor/firebase-ga4-analytics-f459`.
 
 ## Done
 
-- `PlacesMapScreen` rewritten: valid Places (New) request, safe parsing, map never replaced by an error, location fallbacks.
-- `ExternalMaps` launcher (navigation → geo → browser), manifest `<queries>`.
-- Maps key loaded from manifest at runtime (`MapsConfigChannel.kt`) when no `--dart-define`.
-- Tests: `test/external_maps_test.dart`, `test/places_parser_test.dart`. Verified on API 35 and API 26 emulators (launch chain).
+- Live Play was 1.1.14 with Google Maps/Places (Places 400/403 → whole map replaced by error text).
+- Ported PR #6 `NearbyPlacesScreen` / `NearbyPlacesService` / `NearbyCategory` (OSM, 2.5/5/10 km, max 10 km).
+- Navigation uses `ExternalMaps` (google.navigation → geo → browser); `<queries>` for Maps/geo/navigation/https/tel.
+- Removed Google Maps SDK, Places, Maps key plumbing (Android + iOS).
+- Verified on Android 15 and Android 8 emulators.
 
 ## Next
 
-- **Decision pending:** live Play is 1.1.14 (Google Maps). PR #6 OSM map (no key) was lost in 1.1.14+. Keep Google (this PR) or port PR #6 OSM screen onto this stack with `ExternalMaps` fallback.
-
-- Confirm on a real device with the production Maps key: Places API (New) enabled; key restrictions allow Android app `com.lukacode.sosapp` with the **Play app-signing** SHA-1; Maps SDK for Android enabled.
-- Release builds: keep `MAPS_API_KEY` in `android/local.properties` (no `--dart-define` needed now).
-- Directions API (Legacy) may be unavailable for the project; buttons then open Google Maps externally.
-- API 26 emulator rendered the whole app white (startup, unrelated to maps) — check on a real Android 8 device.
+- Bump version (1.1.17+23) when releasing; no Play upload done.
+- PR #6 can be closed as superseded once PR #13 merges.
+- API 26 emulator screenshots: check real Android 8 device rendering if reports come in.
 
 ## Files touched
 
-- `lib/screens/places_map_screen.dart`, `lib/screens/pharmacy_map_screen.dart`
-- `lib/config/maps_config.dart`, `lib/utils/external_maps.dart`, `lib/utils/places_parser.dart`
-- `android/app/src/main/AndroidManifest.xml`, `android/app/src/main/kotlin/com/lukacode/sosapp/MainActivity.kt`, `.../MapsConfigChannel.kt`
-- `test/external_maps_test.dart`, `test/places_parser_test.dart`
+- `lib/screens/nearby_places_screen.dart`, `lib/services/nearby_places_service.dart`, `lib/models/nearby_category.dart`, `lib/utils/external_maps.dart`, `lib/screens/splash_screen.dart`
+- removed `lib/screens/*_map_screen.dart`, `lib/config/maps_config.dart`, `MapsConfigChannel.kt`, `android/maps.properties.example`
+- `android/app/src/main/AndroidManifest.xml`, `android/app/build.gradle.kts`, `ios/Runner/AppDelegate.swift`, `ios/Runner/Info.plist`, `pubspec.yaml`, `pubspec.lock`, `README.md`
+- `test/nearby_places_service_test.dart`, `test/external_maps_test.dart`
 - `docs/DECISIONS.md`, `docs/HANDOFF.md`, `docs/PROJECT_MAP.md`

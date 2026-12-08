@@ -13,9 +13,9 @@
 ## Important paths
 
 - `lib/screens/splash_screen.dart` — home, SOS, სერვისები, banner ad, parking prompt UI
-- `lib/screens/places_map_screen.dart` — all service maps (Google Maps SDK + Places API New); pharmacy reuses it
+- `lib/screens/nearby_places_screen.dart` — all 7 service categories on one OSM map (`flutter_map`)
+- `lib/services/nearby_places_service.dart` — Overpass + Nominatim search, 2.5/5/10 km ladder; `lib/models/nearby_category.dart` — category tags/colors
 - `lib/utils/external_maps.dart` — directions hand-off: `google.navigation:` → `geo:` → browser Google Maps
-- `lib/config/maps_config.dart` + `MapsConfigChannel.kt` — Maps key from `--dart-define` or manifest (Gradle `MAPS_API_KEY`)
 - `lib/services/app_analytics.dart` — GA4 facade (Android on; iOS off until later)
 - `docs/ANALYTICS.md` — events, dashboards, measurement limits
 - `lib/config/ad_config.dart` — banner unit IDs
