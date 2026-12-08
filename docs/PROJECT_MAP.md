@@ -2,7 +2,7 @@
 
 **What:** Tbilisi zonal parking helper — detect stop on paid lot, offer MSDA app, remind to stop billing after leave. Per-minute billing (no 55-min ticket timer).
 
-**Package:** `com.lukacode.sosapp` · **Branch:** `ios-codemagic` · **Version:** 1.1.16+22
+**Package:** `com.lukacode.sosapp` · **Branch:** `ios-codemagic` · **Version:** 1.1.17+23
 
 ## Stack
 

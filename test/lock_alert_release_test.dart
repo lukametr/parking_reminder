@@ -3,13 +3,13 @@ import 'dart:io';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {
-  test('release bumped to 1.1.16+22 for 200m leave distance', () {
+  test('release bumped to 1.1.17+23', () {
     final String pubspec = File('pubspec.yaml').readAsStringSync();
-    expect(pubspec.contains('version: 1.1.16+22'), isTrue);
+    expect(pubspec.contains('version: 1.1.17+23'), isTrue);
     final String gradle =
         File('android/app/build.gradle.kts').readAsStringSync();
-    expect(gradle.contains('versionCode = 22'), isTrue);
-    expect(gradle.contains('versionName = "1.1.16"'), isTrue);
+    expect(gradle.contains('versionCode = 23'), isTrue);
+    expect(gradle.contains('versionName = "1.1.17"'), isTrue);
   });
 
   test('native leave buffer is 200 meters', () {

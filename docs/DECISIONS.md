@@ -48,7 +48,7 @@ Package: `com.lukacode.sosapp` only (never TinDoger).
 ## Version / Play
 
 - Production line branch: `ios-codemagic` (not `main` — divergent history).
-- Current release target: **1.1.16+22**, targetSdk **36**.
+- Current release target: **1.1.17+23**, targetSdk **36** (was 1.1.16+22).
 - Analytics PR bases on latest product tip (`cursor/leave-exit-200m-2403` / 1.1.16+22).
 
 ## Audit fixes — behavior decisions (2026-12-08, LM, verbatim)
