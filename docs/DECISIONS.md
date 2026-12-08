@@ -50,3 +50,11 @@ Package: `com.lukacode.sosapp` only (never TinDoger).
 - Production line branch: `ios-codemagic` (not `main` — divergent history).
 - Current release target: **1.1.16+22**, targetSdk **36**.
 - Analytics PR bases on latest product tip (`cursor/leave-exit-200m-2403` / 1.1.16+22).
+
+## Maps open fix (2026-12-08)
+
+- Field bug: services maps showed only an error / blank screen; routes did nothing.
+- Root causes: Places `searchNearby` sent `locationBias` (needs `locationRestriction` → HTTP 400) and omitted `places.id` from the field mask (every result threw); empty `{}` result threw; any error replaced the whole map; release builds without `--dart-define` sent an empty Places key; no external Maps hand-off.
+- Fix: map always visible (Tbilisi fallback, 15 s location timeout, last-known), non-blocking notice; key read from manifest at runtime + `X-Android-Package`/`X-Android-Cert`; route buttons draw in-app when Directions answers, else open Google Maps → `geo:` app → browser; `<queries>` for Maps/geo/navigation/tel.
+- Assumptions: added "Google Maps-ში გახსნა" button in the place sheet; pharmacy screen keeps red app bar via shared screen.
+

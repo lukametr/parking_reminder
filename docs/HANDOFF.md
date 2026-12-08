@@ -2,27 +2,26 @@
 
 ## Current goal
 
-Ship Firebase Analytics / GA4 instrumentation (Android) for product metrics and key funnels.
+Fix service maps not opening / not visible and add external Maps fallback (branch `cursor/maps-open-fix-6d28`, base `cursor/firebase-ga4-analytics-f459`).
 
 ## Done
 
-- Added `firebase_analytics` + `lib/services/app_analytics.dart` (Android collection; iOS structured but off).
-- Instrumented disclosure/permissions, parking prompt/session/MSDA, banner ads, SOS/services, minimize/terminate, foreground engagement.
-- Docs: `docs/ANALYTICS.md` (events, dashboards, measurement limits).
-- Updated `docs/DECISIONS.md`, `docs/PROJECT_MAP.md`.
+- `PlacesMapScreen` rewritten: valid Places (New) request, safe parsing, map never replaced by an error, location fallbacks.
+- `ExternalMaps` launcher (navigation → geo → browser), manifest `<queries>`.
+- Maps key loaded from manifest at runtime (`MapsConfigChannel.kt`) when no `--dart-define`.
+- Tests: `test/external_maps_test.dart`, `test/places_parser_test.dart`. Verified on API 35 and API 26 emulators (launch chain).
 
 ## Next
 
-- Merge leave/exit 200m + this analytics PR into `ios-codemagic` when reviewed.
-- Enable Firebase Analytics DebugView on a device build; mark key events as conversions in GA4 if desired.
-- Later: flip iOS collection when iOS Analytics is ready (`GoogleService-Info.plist` + gate change only).
-- True uninstall counts → Play Console (not GA4).
+- Confirm on a real device with the production Maps key: Places API (New) enabled; key restrictions allow Android app `com.lukacode.sosapp` with the **Play app-signing** SHA-1; Maps SDK for Android enabled.
+- Release builds: keep `MAPS_API_KEY` in `android/local.properties` (no `--dart-define` needed now).
+- Directions API (Legacy) may be unavailable for the project; buttons then open Google Maps externally.
+- API 26 emulator rendered the whole app white (startup, unrelated to maps) — check on a real Android 8 device.
 
 ## Files touched
 
-- `pubspec.yaml`, `pubspec.lock`
-- `lib/services/app_analytics.dart`
-- `lib/main.dart`, `lib/screens/splash_screen.dart`, `lib/utils/location_disclosure_gate.dart`
-- `android/app/src/main/AndroidManifest.xml`, `android/app/proguard-rules.pro`
-- `docs/ANALYTICS.md`, `docs/DECISIONS.md`, `docs/HANDOFF.md`, `docs/PROJECT_MAP.md`
-- `test/app_analytics_test.dart`
+- `lib/screens/places_map_screen.dart`, `lib/screens/pharmacy_map_screen.dart`
+- `lib/config/maps_config.dart`, `lib/utils/external_maps.dart`, `lib/utils/places_parser.dart`
+- `android/app/src/main/AndroidManifest.xml`, `android/app/src/main/kotlin/com/lukacode/sosapp/MainActivity.kt`, `.../MapsConfigChannel.kt`
+- `test/external_maps_test.dart`, `test/places_parser_test.dart`
+- `docs/DECISIONS.md`, `docs/HANDOFF.md`, `docs/PROJECT_MAP.md`
