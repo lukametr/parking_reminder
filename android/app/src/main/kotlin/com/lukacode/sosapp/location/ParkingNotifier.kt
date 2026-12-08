@@ -311,7 +311,27 @@ object ParkingNotifier {
         }
         // Keep CPU briefly awake so the notify + FSI launch are not deferred when dozing.
         acquireAlertWakeLock(context)
+        // Android 8.0 stops an FSI activity started while the display sleeps, before its
+        // turn-screen-on flag can act; 8.1+ uses setTurnScreenOn instead.
+        if (applyFsi && Build.VERSION.SDK_INT < Build.VERSION_CODES.O_MR1) wakeScreen(context)
         notifySafe(context, id, builder.build())
+    }
+
+    private fun wakeScreen(context: Context) {
+        try {
+            val pm = context.getSystemService(Context.POWER_SERVICE) as PowerManager
+            @Suppress("DEPRECATION")
+            val wl = pm.newWakeLock(
+                PowerManager.SCREEN_BRIGHT_WAKE_LOCK or
+                    PowerManager.ACQUIRE_CAUSES_WAKEUP or
+                    PowerManager.ON_AFTER_RELEASE,
+                "sosapp:parking_alert_screen",
+            )
+            wl.setReferenceCounted(false)
+            wl.acquire(10_000L)
+        } catch (e: Exception) {
+            Log.w(TAG, "screen wake lock failed", e)
+        }
     }
 
     private fun notifySafe(context: Context, id: Int, notification: Notification) {

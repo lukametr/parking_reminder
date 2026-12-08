@@ -12,6 +12,7 @@ import android.os.PowerManager
 import android.os.Process
 import android.provider.Settings
 import android.util.Log
+import android.view.WindowManager
 import android.webkit.WebSettings
 import androidx.core.location.LocationManagerCompat
 import kotlin.system.exitProcess
@@ -53,11 +54,21 @@ class MainActivity : FlutterActivity() {
 
     override fun onStop() {
         // Only an alert may show over the keyguard; never the normal UI (banner ad).
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O_MR1) {
-            setShowWhenLocked(false)
-            setTurnScreenOn(false)
-        }
+        showOverLockScreen(false)
         super.onStop()
+    }
+
+    /** Android 8.0 has no setShowWhenLocked: without the window flags FSI leaves the screen dark. */
+    private fun showOverLockScreen(show: Boolean) {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O_MR1) {
+            setShowWhenLocked(show)
+            setTurnScreenOn(show)
+        } else {
+            @Suppress("DEPRECATION")
+            val flags = WindowManager.LayoutParams.FLAG_SHOW_WHEN_LOCKED or
+                WindowManager.LayoutParams.FLAG_TURN_SCREEN_ON
+            if (show) window.addFlags(flags) else window.clearFlags(flags)
+        }
     }
 
     /** After a blocked background FGS start, opening the UI is the allowed window. */
@@ -242,10 +253,7 @@ class MainActivity : FlutterActivity() {
             intent.getBooleanExtra("leave_lot", false)
         if (!prompt) return
         intent.removeExtra("leave_lot")
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O_MR1) {
-            setShowWhenLocked(true)
-            setTurnScreenOn(true)
-        }
+        showOverLockScreen(true)
         // Ask the keyguard to dismiss so the stay overlay is usable after FSI wake.
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             try {
