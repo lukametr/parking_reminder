@@ -13,6 +13,8 @@ Fix service maps not opening / not visible and add external Maps fallback (branc
 
 ## Next
 
+- **Decision pending:** live Play is 1.1.14 (Google Maps). PR #6 OSM map (no key) was lost in 1.1.14+. Keep Google (this PR) or port PR #6 OSM screen onto this stack with `ExternalMaps` fallback.
+
 - Confirm on a real device with the production Maps key: Places API (New) enabled; key restrictions allow Android app `com.lukacode.sosapp` with the **Play app-signing** SHA-1; Maps SDK for Android enabled.
 - Release builds: keep `MAPS_API_KEY` in `android/local.properties` (no `--dart-define` needed now).
 - Directions API (Legacy) may be unavailable for the project; buttons then open Google Maps externally.
