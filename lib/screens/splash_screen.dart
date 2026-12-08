@@ -13,14 +13,9 @@ import 'package:geolocator/geolocator.dart';
 import 'package:google_mobile_ads/google_mobile_ads.dart';
 import 'package:parking_reminder/config/ad_config.dart';
 import 'package:parking_reminder/config/privacy.dart';
+import 'package:parking_reminder/models/nearby_category.dart';
 import 'package:parking_reminder/notifications/overlay_notification.dart';
-import 'package:parking_reminder/screens/auto_service_map_screen.dart';
-import 'package:parking_reminder/screens/food_map_screen.dart';
-import 'package:parking_reminder/screens/gas_station_map_screen.dart';
-import 'package:parking_reminder/screens/pharmacy_map_screen.dart';
-import 'package:parking_reminder/screens/police_map_screen.dart';
-import 'package:parking_reminder/screens/shop_map_screen.dart';
-import 'package:parking_reminder/screens/vulcanization_map_screen.dart';
+import 'package:parking_reminder/screens/nearby_places_screen.dart';
 import 'package:parking_reminder/services/app_analytics.dart';
 import 'package:parking_reminder/services/notification_service.dart';
 import 'package:parking_reminder/services/parking_monitor.dart';
@@ -898,56 +893,16 @@ class _SplashScreenState extends State<SplashScreen> with WidgetsBindingObserver
                                       serviceKey: _serviceAnalyticsKey(title),
                                     ),
                                   );
-                                  if (title == 'აფთიაქი') {
-                                    Navigator.push(
-                                      context,
-                                      MaterialPageRoute(
-                                        builder: (context) => const PharmacyMapScreen(),
-                                      ),
-                                    );
-                                  } else if (title == 'პოლიცია') {
-                                    Navigator.push(
-                                      context,
-                                      MaterialPageRoute(
-                                        builder: (context) => const PoliceMapScreen(),
-                                      ),
-                                    );
-                                  } else if (title == 'კვება') {
-                                    Navigator.push(
-                                      context,
-                                      MaterialPageRoute(
-                                        builder: (context) => const FoodMapScreen(),
-                                      ),
-                                    );
-                                  } else if (title == 'მაღაზია') {
-                                    Navigator.push(
-                                      context,
-                                      MaterialPageRoute(
-                                        builder: (context) => const ShopMapScreen(),
-                                      ),
-                                    );
-                                  } else if (title == 'ავტოსერვისი') {
-                                    Navigator.push(
-                                      context,
-                                      MaterialPageRoute(
-                                        builder: (context) => const AutoServiceMapScreen(),
-                                      ),
-                                    );
-                                  } else if (title == 'ვულკანიზაცია') {
-                                    Navigator.push(
-                                      context,
-                                      MaterialPageRoute(
-                                        builder: (context) => const VulcanizationMapScreen(),
-                                      ),
-                                    );
-                                  } else if (title == 'საწვავი') {
-                                    Navigator.push(
-                                      context,
-                                      MaterialPageRoute(
-                                        builder: (context) => const GasStationMapScreen(),
-                                      ),
-                                    );
-                                  }
+                                  final NearbyCategory? category =
+                                      NearbyCategory.byTitle(title);
+                                  if (category == null) return;
+                                  Navigator.push(
+                                    context,
+                                    MaterialPageRoute(
+                                      builder: (context) =>
+                                          NearbyPlacesScreen(category: category),
+                                    ),
+                                  );
                                 },
                                 borderRadius: BorderRadius.circular(15),
                                 child: Column(

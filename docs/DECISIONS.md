@@ -50,3 +50,19 @@ Package: `com.lukacode.sosapp` only (never TinDoger).
 - Production line branch: `ios-codemagic` (not `main` — divergent history).
 - Current release target: **1.1.16+22**, targetSdk **36**.
 - Analytics PR bases on latest product tip (`cursor/leave-exit-200m-2403` / 1.1.16+22).
+
+## Maps open fix (2026-12-08)
+
+- Field bug: services maps showed only an error / blank screen; routes did nothing.
+- Root causes: Places `searchNearby` sent `locationBias` (needs `locationRestriction` → HTTP 400) and omitted `places.id` from the field mask (every result threw); empty `{}` result threw; any error replaced the whole map; the Android-restricted key is rejected for Dart REST calls without Android headers (`403 API_KEY_ANDROID_APP_BLOCKED`, seen in PR #6); no external Maps hand-off. (Shipped 1.1.16 AAB does contain the key; empty key only affects builds made without `--dart-define`.)
+- Fix: map always visible (Tbilisi fallback, 15 s location timeout, last-known), non-blocking notice; key read from manifest at runtime + `X-Android-Package`/`X-Android-Cert`; route buttons draw in-app when Directions answers, else open Google Maps → `geo:` app → browser; `<queries>` for Maps/geo/navigation/tel.
+- Superseded the same day by "services map = OSM" below (Google map screen removed).
+
+- Live check (2026-12-08): Play public version **1.1.14** (Google Maps + Places). OSM/flutter_map (PR #6, 1.1.13/vc19) was live Nov 7–15 and was dropped when 1.1.14 branched from `ios-codemagic` without PR #6. Open decision: keep Google (needs Cloud key config) or restore OSM.
+
+## 2026-12-08: services map = OSM
+
+- **Decision (LM):** services map = **OpenStreetMap** — Overpass (mirror `maps.mail.ru`) + Nominatim fallback, `flutter_map` tiles, radius **2.5 → 5 → 10 km** (max 10 km, stop at ≥5 results). No Google Maps SDK / Places / Maps key in the app.
+- Ported PR #6 `NearbyPlacesScreen` onto the 1.1.16 line (it was lost when 1.1.14 branched from `ios-codemagic` without PR #6).
+- Kept from PR #13: `ExternalMaps` navigation fallback (Google Maps `google.navigation:` → `geo:` app → browser Google Maps), `<queries>`, map always visible with status cards over it.
+- Removed: `google_maps_flutter`, Places/Directions REST, `MapsConfig`, manifest `com.google.android.geo.API_KEY`, iOS `GMSApiKey`.
