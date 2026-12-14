@@ -221,7 +221,7 @@ class ParkingMonitorService : Service() {
                 .setMinUpdateIntervalMillis(GpsModePolicy.FAST_MIN_INTERVAL_MS)
         } else {
             LocationRequest.Builder(
-                Priority.PRIORITY_BALANCED_POWER_ACCURACY,
+                Priority.PRIORITY_HIGH_ACCURACY,
                 GpsModePolicy.SPARSE_INTERVAL_MS,
             ).setMinUpdateIntervalMillis(GpsModePolicy.SPARSE_MIN_INTERVAL_MS)
         }.setMinUpdateDistanceMeters(0f)
@@ -272,11 +272,8 @@ class ParkingMonitorService : Service() {
             promptPolicy.noteFix(near, fix.lat, fix.lng)
         }
         val l = leave
-        if (l != null) {
-            if (l.onFix(fix)) onLeft()
-        } else {
-            stay.onFix(fix)?.let { handlePrompt(it) }
-        }
+        if (l != null && l.onFix(fix)) onLeft()
+        stay.onFix(fix)?.let { handleStayDuringSession(it) }
         applyMode(gps.onFix(fix, busy = stay.isBusy || leave?.isDriving == true))
         Log.i(
             TAG,
@@ -290,13 +287,30 @@ class ParkingMonitorService : Service() {
         val now = SystemClock.elapsedRealtime()
         stay.arPermitted = hasActivityRecognition(this)
         Log.i(TAG, "motion=$motion exit=$exitTransition")
-        val l = leave
-        if (l != null) {
-            l.onMotion(motion, exitTransition, now)
-        } else {
-            stay.onMotion(motion, exitTransition, now)?.let { handlePrompt(it) }
-        }
+        leave?.onMotion(motion, exitTransition, now)
+        stay.onMotion(motion, exitTransition, now)?.let { handleStayDuringSession(it) }
         applyMode(gps.onMotion(motion, now))
+    }
+
+    /**
+     * Stay detection keeps running during a session. A new stop on a lot far from the
+     * session's parked point proves the car was driven away, even if the leave detector
+     * missed it (no AR, GPS gaps): close the old session with its reminder, then prompt.
+     * A stop near the session's own lot is the same parking and is ignored.
+     */
+    private fun handleStayDuringSession(p: StayDetector.Prompt) {
+        if (leave == null) {
+            handlePrompt(p)
+            return
+        }
+        val parkLat = prefs().getString(PREF_PARK_LAT, null)?.toDoubleOrNull()
+        val parkLng = prefs().getString(PREF_PARK_LNG, null)?.toDoubleOrNull()
+        val far = parkLat == null || parkLng == null ||
+            LotIndex.haversineMeters(p.lat, p.lng, parkLat, parkLng) > DetectionConfig.EXIT_BUFFER_METERS
+        if (!far) return
+        Log.i(TAG, "new stop far from session — closing stale session")
+        onLeft()
+        handlePrompt(p)
     }
 
     private fun handlePrompt(p: StayDetector.Prompt) {

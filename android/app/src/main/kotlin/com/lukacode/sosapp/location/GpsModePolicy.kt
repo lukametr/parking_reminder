@@ -2,7 +2,7 @@ package com.lukacode.sosapp.location
 
 /**
  * Adaptive GPS: FAST (high accuracy, few seconds) while moving or while a stop is
- * being evaluated; SPARSE (balanced power, tens of seconds) after the phone has
+ * being evaluated; SPARSE (still GPS, ~10 s: balanced/network fixes carry no speed and are too coarse to notice driving off) after the phone has
  * been still for [STILL_TO_SPARSE_MS]. Any motion evidence returns to FAST at once.
  * Pure logic: no Android types, unit-tested on the JVM.
  */
@@ -75,8 +75,8 @@ class GpsModePolicy {
     companion object {
         const val FAST_INTERVAL_MS = 3_000L
         const val FAST_MIN_INTERVAL_MS = 2_000L
-        const val SPARSE_INTERVAL_MS = 30_000L
-        const val SPARSE_MIN_INTERVAL_MS = 15_000L
+        const val SPARSE_INTERVAL_MS = 10_000L
+        const val SPARSE_MIN_INTERVAL_MS = 5_000L
         const val STILL_TO_SPARSE_MS = 2 * 60_000L
         const val MOVING_SPEED_MPS = 1.0
         const val MOVE_M = 40.0

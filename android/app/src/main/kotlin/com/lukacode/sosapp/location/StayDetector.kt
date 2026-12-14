@@ -6,8 +6,9 @@ import com.lukacode.sosapp.location.DetectionConfig as C
  * Decides when the driver has really parked on a paid lot:
  *  1. real driving shortly before (AR IN_VEHICLE or speed ≥ [C.DRIVE_SPEED_MPS]),
  *  2. ≥ [C.DWELL_MS] nearly stopped within [C.MATCH_RADIUS_M] of one lot (cluster-tolerant),
- *  3. then the driver leaves the vehicle (AR IN_VEHICLE exit / ON_FOOT, or — only when AR
- *     is unavailable — walking ≥ [C.WALK_AWAY_M] away from the stop at walking speed).
+ *  3. then the driver leaves the vehicle: AR IN_VEHICLE exit / ON_FOOT, OR walking
+ *     ≥ [C.WALK_AWAY_M] away from the stop at walking speed (always on: AR is late or
+ *     silent on many phones), OR the car stays parked on the lot for [C.PARKED_NO_EXIT_MS].
  * Red lights / jams satisfy (1)+(2) but not (3); a later drive-off cancels the stop.
  * Pure logic: no Android types, unit-tested on the JVM.
  */
@@ -51,7 +52,6 @@ class StayDetector(
         private set
     private var exitSignalMs: Long? = null
     private var lastDrivingMs: Long? = null
-    private var lastArEventMs: Long? = null
     private var onFootSinceMs: Long? = null
     private var walkAwayCount = 0
 
@@ -71,7 +71,6 @@ class StayDetector(
      * @param exitTransition true for an Activity Transition "IN_VEHICLE EXIT" event.
      */
     fun onMotion(motion: Motion, exitTransition: Boolean, nowMs: Long): Prompt? {
-        lastArEventMs = nowMs
         if (exitTransition) {
             lastDrivingMs = nowMs
             exitSignalMs = nowMs
@@ -130,6 +129,12 @@ class StayDetector(
                     C.CLUSTER_RADIUS_M)
             if (inHold) {
                 d.add(f, lot)
+                // Still parked on the same lot long after the stop: no red light lasts
+                // this long, so treat it as parked even without an AR exit event.
+                val c = candidate
+                if (c != null && c.stopStartMs == d.sinceMs && now - d.sinceMs >= C.PARKED_NO_EXIT_MS) {
+                    exitSignalMs = now
+                }
             } else {
                 expireDwell(now)
             }
@@ -158,15 +163,13 @@ class StayDetector(
         walkAwayCount = 0
     }
 
-    private fun arUnavailable(now: Long): Boolean {
-        if (!arPermitted) return true
-        val last = lastArEventMs ?: return true
-        return now - last > C.AR_SILENT_FALLBACK_MS
-    }
-
+    /**
+     * GPS "walked away from the car" exit. Runs whether or not AR is granted:
+     * the AR exit/ON_FOOT events arrive minutes late or never on many phones,
+     * which left 1.1.17 without any stay prompt in the field.
+     */
     private fun checkWalkAway(f: Fix) {
         val c = candidate ?: return
-        if (!arUnavailable(f.timeMs)) return
         val speed = f.speedMps
         if (speed != null && speed > C.WALK_MAX_SPEED_MPS) {
             walkAwayCount = 0

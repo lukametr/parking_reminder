@@ -151,13 +151,42 @@ class StayDetectorTest {
     }
 
     @Test
-    fun `with activity recognition GPS walk-away alone does not prompt`() {
+    fun `with activity recognition but no AR exit event GPS walk-away still prompts`() {
+        // Field bug 1.1.17: AR kept reporting IN_VEHICLE / sent no exit, so no prompt ever came.
         driveIn(100.0)
         motion(Motion.VEHICLE, 95.0)
         stopOnLot(100.0, 12)
+        motion(Motion.VEHICLE, 125.0)
         feed(fix(east = 1.0, north = 30.0, tSec = 140.0, speed = 1.3))
-        feed(fix(east = 1.0, north = 40.0, tSec = 147.0, speed = 1.3))
         assertEquals(0, prompts.size)
+        feed(fix(east = 1.0, north = 40.0, tSec = 147.0, speed = 1.3))
+        assertEquals(1, prompts.size)
+        assertEquals("A1", prompts[0].lot.lotNumber)
+    }
+
+    @Test
+    fun `staying parked on the lot for two minutes prompts without any exit signal`() {
+        driveIn(100.0)
+        motion(Motion.VEHICLE, 99.0)
+        stopOnLot(100.0, 110)
+        assertEquals(0, prompts.size)
+        stopOnLot(211.0, 12)
+        assertEquals(1, prompts.size)
+        assertEquals("A1", prompts[0].lot.lotNumber)
+    }
+
+    @Test
+    fun `driver who searched for a spot for several minutes still gets the prompt`() {
+        driveIn(100.0)
+        // Crawling at 2 m/s for 6 minutes looking for a free spot.
+        var t = 100.0
+        while (t < 460) {
+            feed(fix(east = 1.0 - (460 - t) * 2, north = -4.0, tSec = t, speed = 2.0))
+            t += 3
+        }
+        stopOnLot(460.0, 12)
+        motion(Motion.FOOT, 480.0)
+        assertEquals(1, prompts.size)
     }
 
     @Test

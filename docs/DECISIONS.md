@@ -92,3 +92,16 @@ Implementation notes / assumptions (2026-12-08):
   - GA4 `app_background` is a Firebase-reserved event name and was rejected on every minimize → renamed `app_backgrounded`.
 - Known platform behaviour (no change): Android 8.0 pauses GPS for all apps in forced deep Doze; real driving ends Doze (motion), then the leave reminder fires within seconds. The services map can show Google's "location accuracy" dialog twice (geolocator) when Google Location Accuracy is off; declining still shows the map.
 - Known platform behaviour (no change): after a reboot with a PIN, monitoring starts only after the first unlock (Android direct boot withholds `BOOT_COMPLETED`).
+
+## 2026-12-14: 1.1.18 — stay prompt never fired after 1.1.17
+
+- Field report (LM): after updating to 1.1.17 no parking prompt appears at all.
+- Causes (1.1.17 audit line):
+  - The "left the vehicle" step trusted Activity Recognition. When AR was granted and sending any event, the GPS walk-away fallback was off; AR often keeps reporting IN_VEHICLE or sends no exit/ON_FOOT for minutes (the same AR problem 1.1.16 had removed), so the 15-min candidate expired with no prompt.
+  - After 2 min still, GPS dropped to BALANCED_POWER 30 s: network fixes have no speed and > 20 m accuracy, and speed was derived only across ≤ 15 s gaps, so driving off was often not seen (no stay dwell, no leave reminder, phone stuck in that mode until an AR event).
+  - Stay detection was switched off for the whole session, so one missed leave reminder silenced every later prompt.
+- Fix (1.1.18+24):
+  - Exit signal = AR exit / ON_FOOT **or** GPS walk-away ≥ 25 m (always on) **or** still parked on the same lot for **2 min** (`PARKED_NO_EXIT_MS`; longer than a red light).
+  - Still mode = HIGH_ACCURACY every 10 s (min 5 s); derived speed across gaps ≤ 60 s.
+  - Driving-before-stop window 3 → 10 min (searching for a spot); stay accuracy limit 20 → 30 m.
+  - Stay detection keeps running during a session; a new stop > 200 m from the session point closes the old session (leave reminder) and prompts for the new lot.

@@ -25,7 +25,7 @@ object DetectionConfig {
     /** Neighbouring lots this close to the anchor count as the same stop. */
     const val CLUSTER_RADIUS_M = 15.0
     /** Fixes worse than this cannot start / extend a stay dwell. */
-    const val STAY_MAX_ACCURACY_M = 20.0
+    const val STAY_MAX_ACCURACY_M = 30.0
     /** Fixes worse than this are ignored by leave detection. */
     const val LEAVE_MAX_ACCURACY_M = 50.0
     const val STOP_SPEED_MPS = 2.8
@@ -39,11 +39,12 @@ object DetectionConfig {
     /** Exit signal may arrive slightly before the GPS stop settles. */
     const val EXIT_LEAD_MS = 30_000L
     /** The stop must follow real driving (AR vehicle or speed) within this window. */
-    const val DRIVING_BEFORE_STOP_MS = 3 * 60_000L
-    /** GPS-only "walked away from the car" fallback when AR is unavailable. */
+    const val DRIVING_BEFORE_STOP_MS = 10 * 60_000L
+    /** Parked on the same lot this long counts as parked even with no AR exit event. */
+    const val PARKED_NO_EXIT_MS = 2 * 60_000L
+    /** GPS "walked away from the car" exit (always on, AR or not). */
     const val WALK_AWAY_M = 25.0
     const val WALK_MAX_SPEED_MPS = 2.5
-    const val AR_SILENT_FALLBACK_MS = 10 * 60_000L
     const val EXIT_BUFFER_METERS = 200.0
     /** Driving must begin this close to the parked point to count as leaving the lot. */
     const val DRIVE_START_MAX_M = 300.0

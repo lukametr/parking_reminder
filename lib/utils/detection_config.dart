@@ -3,7 +3,7 @@ abstract final class DetectionConfig {
   static const double matchRadiusM = 8;
   static const double holdRadiusM = 12;
   static const double clusterRadiusM = 15;
-  static const double stayMaxAccuracyM = 20;
+  static const double stayMaxAccuracyM = 30;
   static const double leaveMaxAccuracyM = 50;
   static const double stopSpeedMps = 2.8;
   static const double driveSpeedMps = 5;
@@ -11,10 +11,10 @@ abstract final class DetectionConfig {
   static const Duration maxMiss = Duration(seconds: 6);
   static const Duration candidateTtl = Duration(minutes: 15);
   static const Duration exitLead = Duration(seconds: 30);
-  static const Duration drivingBeforeStop = Duration(minutes: 3);
+  static const Duration drivingBeforeStop = Duration(minutes: 10);
+  static const Duration parkedNoExit = Duration(minutes: 2);
   static const double walkAwayM = 25;
   static const double walkMaxSpeedMps = 2.5;
-  static const Duration arSilentFallback = Duration(minutes: 10);
   static const double exitBufferMeters = 200;
   static const double driveStartMaxM = 300;
   static const Duration driveStartLookback = Duration(minutes: 5);

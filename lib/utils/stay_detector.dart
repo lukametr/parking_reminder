@@ -3,7 +3,8 @@ import 'detection_config.dart';
 import 'lot_index.dart';
 
 /// Dart mirror of native `StayDetector.kt` (the FGS is authoritative):
-/// drive → ≥10 s stopped on one lot → leave the vehicle → prompt.
+/// drive → ≥10 s stopped on one lot → leave the vehicle (AR exit, GPS walk-away,
+/// or still parked after [DetectionConfig.parkedNoExit]) → prompt.
 /// Fixes must already pass native `FixFilter.kt` (no stale, mock,
 /// accuracy-less or teleporting fixes).
 class StayPrompt {
@@ -57,13 +58,14 @@ class StayDetector {
   StayDetector(this.index);
 
   final LotIndex index;
+  /// Kept for API parity with native; the GPS walk-away exit no longer depends on it.
+  /// Kept for API parity with native; the GPS walk-away exit no longer depends on it.
   bool arPermitted = true;
 
   _Dwell? _dwell;
   _Candidate? _candidate;
   DateTime? _exitSignal;
   DateTime? _lastDriving;
-  DateTime? _lastArEvent;
   DateTime? _onFootSince;
   int _walkAway = 0;
 
@@ -77,7 +79,6 @@ class StayDetector {
   }
 
   StayPrompt? onMotion(Motion motion, {bool exitTransition = false, required DateTime now}) {
-    _lastArEvent = now;
     if (exitTransition) {
       _lastDriving = now;
       _exitSignal = now;
@@ -144,6 +145,12 @@ class StayDetector {
                   DetectionConfig.clusterRadiusM);
       if (inHold) {
         d.add(f, lot);
+        final _Candidate? c = _candidate;
+        if (c != null &&
+            c.stopStart == d.since &&
+            now.difference(d.since) >= DetectionConfig.parkedNoExit) {
+          _exitSignal = now;
+        }
       } else {
         _expire(now);
       }
@@ -173,16 +180,9 @@ class StayDetector {
     _walkAway = 0;
   }
 
-  bool _arUnavailable(DateTime now) {
-    if (!arPermitted) return true;
-    final DateTime? last = _lastArEvent;
-    return last == null ||
-        now.difference(last) > DetectionConfig.arSilentFallback;
-  }
-
   void _checkWalkAway(Fix f) {
     final _Candidate? c = _candidate;
-    if (c == null || !_arUnavailable(f.time)) return;
+    if (c == null) return;
     final double? speed = f.speedMps;
     if (speed != null && speed > DetectionConfig.walkMaxSpeedMps) {
       _walkAway = 0;

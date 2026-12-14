@@ -100,6 +100,6 @@ class FixFilter {
         const val MAX_AGE_MS = 20_000L
         const val MAX_SPEED_MPS = 70.0
         const val JUMP_RESET_AFTER = 3
-        const val DERIVE_MAX_GAP_MS = 15_000L
+        const val DERIVE_MAX_GAP_MS = 60_000L
     }
 }

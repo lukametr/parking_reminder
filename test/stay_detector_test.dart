@@ -103,4 +103,24 @@ void main() {
     motion(Motion.foot, 200);
     expect(prompts, isEmpty);
   });
+
+  test('AR granted but no exit event: GPS walk-away still prompts (1.1.17 bug)', () {
+    driveIn(100);
+    motion(Motion.vehicle, 95);
+    stopOnLot(100, 12);
+    motion(Motion.vehicle, 125);
+    feed(fix(east: 1, north: 30, tSec: 140, speed: 1.3));
+    expect(prompts, isEmpty);
+    feed(fix(east: 1, north: 40, tSec: 147, speed: 1.3));
+    expect(prompts.single.lot.lotNumber, 'A1');
+  });
+
+  test('parked on the lot for two minutes prompts without an exit signal', () {
+    driveIn(100);
+    motion(Motion.vehicle, 99);
+    stopOnLot(100, 110);
+    expect(prompts, isEmpty);
+    stopOnLot(211, 12);
+    expect(prompts.single.lot.lotNumber, 'A1');
+  });
 }

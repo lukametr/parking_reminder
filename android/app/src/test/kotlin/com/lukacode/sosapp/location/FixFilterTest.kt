@@ -71,7 +71,10 @@ class FixFilterTest {
         assertEquals(0.0, parked, 1e-9)
         val driving = f.accept(raw(39.0, tSec = 5.0, acc = 6.0, speed = null))!!.speedMps!!
         assertEquals(10.0, driving, 0.2)
-        assertNull(f.accept(raw(40.0, tSec = 30.0, speed = null))!!.speedMps)
+        // 10 s still-mode cadence: a 25 s gap still yields a usable speed …
+        assertNotNull(f.accept(raw(40.0, tSec = 30.0, speed = null))!!.speedMps)
+        // … but a gap longer than DERIVE_MAX_GAP_MS does not.
+        assertNull(f.accept(raw(41.0, tSec = 120.0, speed = null))!!.speedMps)
     }
 
     @Test
