@@ -40,8 +40,6 @@ object DetectionConfig {
     const val EXIT_LEAD_MS = 30_000L
     /** The stop must follow real driving (AR vehicle or speed) within this window. */
     const val DRIVING_BEFORE_STOP_MS = 10 * 60_000L
-    /** Parked on the same lot this long counts as parked even with no AR exit event. */
-    const val PARKED_NO_EXIT_MS = 2 * 60_000L
     /** GPS "walked away from the car" exit (always on, AR or not). */
     const val WALK_AWAY_M = 25.0
     const val WALK_MAX_SPEED_MPS = 2.5

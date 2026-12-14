@@ -3,17 +3,17 @@ package com.lukacode.sosapp.location
 import com.lukacode.sosapp.location.TestGeo.fix
 import com.lukacode.sosapp.location.TestGeo.lot
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertNotNull
-import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
 
+/** LM 2026-12-14: the prompt (with the lot number) comes ~10 s after the car stops on a lot. */
 class StayDetectorTest {
     private val lotA = lot("A1", 0.0)
     private val lotB = lot("B2", 6.0)
     private val index = LotIndex(listOf(lotA, lotB, lot("FAR", 500.0)))
     private lateinit var d: StayDetector
-    private val prompts = ArrayList<StayDetector.Prompt>()
+    private val prompts = ArrayList<Pair<Double, StayDetector.Prompt>>()
 
     @Before
     fun setUp() {
@@ -22,11 +22,11 @@ class StayDetectorTest {
     }
 
     private fun feed(f: Fix) {
-        d.onFix(f)?.let { prompts.add(it) }
+        d.onFix(f)?.let { prompts.add(f.timeMs / 1000.0 to it) }
     }
 
     private fun motion(m: Motion, tSec: Double, exit: Boolean = false) {
-        d.onMotion(m, exit, (tSec * 1000).toLong())?.let { prompts.add(it) }
+        d.onMotion(m, exit, (tSec * 1000).toLong())?.let { prompts.add(tSec to it) }
     }
 
     /** Drive along the lane 4 m from the curb, 10 m/s, arriving at x=1 at [tEnd]. */
@@ -47,29 +47,38 @@ class StayDetectorTest {
     }
 
     @Test
-    fun `parks after driving and leaves vehicle - prompts the nearest lot`() {
+    fun `car stops on a lot - prompt with the lot number about 10 s later, no exit needed`() {
         driveIn(100.0)
         stopOnLot(100.0, 15)
-        assertEquals(0, prompts.size)
-        motion(Motion.VEHICLE, 118.0, exit = true)
         assertEquals(1, prompts.size)
-        assertEquals("A1", prompts[0].lot.lotNumber)
+        val (at, p) = prompts.single()
+        assertEquals("A1", p.lot.lotNumber)
+        assertTrue("prompt at ${at}s", at - 100.0 in 10.0..13.0)
     }
 
     @Test
-    fun `red light on a lot - long stop then drive off - never prompts`() {
+    fun `AR never reports leaving the car - still prompts (1_1_17 field bug)`() {
         driveIn(100.0)
-        stopOnLot(100.0, 60)
-        feed(fix(east = 20.0, north = -4.0, tSec = 165.0, speed = 8.0))
-        motion(Motion.FOOT, 200.0)
-        assertEquals(0, prompts.size)
+        motion(Motion.VEHICLE, 99.0)
+        stopOnLot(100.0, 5)
+        motion(Motion.VEHICLE, 106.0)
+        stopOnLot(108.0, 6)
+        assertEquals(1, prompts.size)
     }
 
     @Test
-    fun `stop shorter than dwell does not prompt even if user walks`() {
+    fun `one prompt per stop even if the car stays longer`() {
+        driveIn(100.0)
+        stopOnLot(100.0, 300)
+        assertEquals(1, prompts.size)
+    }
+
+    @Test
+    fun `stop shorter than dwell does not prompt`() {
         driveIn(100.0)
         stopOnLot(100.0, 6)
-        motion(Motion.FOOT, 107.0)
+        feed(fix(east = 30.0, north = -4.0, tSec = 110.0, speed = 8.0))
+        motion(Motion.FOOT, 112.0)
         assertEquals(0, prompts.size)
     }
 
@@ -88,7 +97,6 @@ class StayDetectorTest {
             feed(fix(east = 1.0, north = -3.0, tSec = t, speed = 0.0, acc = 35.0))
             t += 3
         }
-        motion(Motion.FOOT, 131.0)
         assertEquals(0, prompts.size)
     }
 
@@ -100,7 +108,6 @@ class StayDetectorTest {
             feed(fix(east = 1.0, north = -3.0, tSec = t, speed = 0.0, acc = null))
             t += 3
         }
-        motion(Motion.FOOT, 131.0)
         assertEquals(0, prompts.size)
     }
 
@@ -112,7 +119,6 @@ class StayDetectorTest {
             feed(fix(east = 1.0, north = -3.0, tSec = t, speed = null))
             t += 3
         }
-        motion(Motion.FOOT, 131.0)
         assertEquals(0, prompts.size)
     }
 
@@ -123,110 +129,37 @@ class StayDetectorTest {
         xs.forEachIndexed { i, x ->
             feed(fix(east = x, north = -3.0, tSec = 100.0 + i * 2, speed = 0.3))
         }
-        motion(Motion.FOOT, 114.0)
         assertEquals(1, prompts.size)
-        assertEquals("A1", prompts[0].lot.lotNumber)
-    }
-
-    @Test
-    fun `exit signal during the dwell prompts once the dwell completes`() {
-        driveIn(100.0)
-        stopOnLot(100.0, 3)
-        motion(Motion.VEHICLE, 104.0, exit = true)
-        assertEquals(0, prompts.size)
-        stopOnLot(106.0, 6)
-        assertEquals(1, prompts.size)
-    }
-
-    @Test
-    fun `without activity recognition walking away from the car prompts`() {
-        d.arPermitted = false
-        driveIn(100.0)
-        stopOnLot(100.0, 12)
-        feed(fix(east = 1.0, north = 30.0, tSec = 140.0, speed = 1.3))
-        assertEquals(0, prompts.size)
-        feed(fix(east = 1.0, north = 40.0, tSec = 147.0, speed = 1.3))
-        assertEquals(1, prompts.size)
-        assertEquals("A1", prompts[0].lot.lotNumber)
-    }
-
-    @Test
-    fun `with activity recognition but no AR exit event GPS walk-away still prompts`() {
-        // Field bug 1.1.17: AR kept reporting IN_VEHICLE / sent no exit, so no prompt ever came.
-        driveIn(100.0)
-        motion(Motion.VEHICLE, 95.0)
-        stopOnLot(100.0, 12)
-        motion(Motion.VEHICLE, 125.0)
-        feed(fix(east = 1.0, north = 30.0, tSec = 140.0, speed = 1.3))
-        assertEquals(0, prompts.size)
-        feed(fix(east = 1.0, north = 40.0, tSec = 147.0, speed = 1.3))
-        assertEquals(1, prompts.size)
-        assertEquals("A1", prompts[0].lot.lotNumber)
-    }
-
-    @Test
-    fun `staying parked on the lot for two minutes prompts without any exit signal`() {
-        driveIn(100.0)
-        motion(Motion.VEHICLE, 99.0)
-        stopOnLot(100.0, 110)
-        assertEquals(0, prompts.size)
-        stopOnLot(211.0, 12)
-        assertEquals(1, prompts.size)
-        assertEquals("A1", prompts[0].lot.lotNumber)
+        assertEquals("A1", prompts[0].second.lot.lotNumber)
     }
 
     @Test
     fun `driver who searched for a spot for several minutes still gets the prompt`() {
         driveIn(100.0)
-        // Crawling at 2 m/s for 6 minutes looking for a free spot.
         var t = 100.0
         while (t < 460) {
             feed(fix(east = 1.0 - (460 - t) * 2, north = -4.0, tSec = t, speed = 2.0))
             t += 3
         }
         stopOnLot(460.0, 12)
-        motion(Motion.FOOT, 480.0)
         assertEquals(1, prompts.size)
     }
 
     @Test
-    fun `repeated on-foot updates while already walking do not re-arm the exit`() {
-        driveIn(100.0)
-        motion(Motion.FOOT, 101.0)
-        // Driver parked off-lot and walks; pauses 15 s next to a lot within 3 min.
-        stopOnLot(150.0, 15)
-        motion(Motion.FOOT, 170.0)
-        motion(Motion.FOOT, 200.0)
-        assertEquals(0, prompts.size)
-    }
-
-    @Test
-    fun `candidate expires after its ttl`() {
+    fun `prompt carries the averaged parked point`() {
         driveIn(100.0)
         stopOnLot(100.0, 12)
-        motion(Motion.STILL, 100.0 + 16 * 60)
-        motion(Motion.FOOT, 100.0 + 16 * 60 + 1)
-        assertEquals(0, prompts.size)
-    }
-
-    @Test
-    fun `prompt carries the parked point, not the walking phone`() {
-        driveIn(100.0)
-        stopOnLot(100.0, 12)
-        feed(fix(east = 1.0, north = 10.0, tSec = 120.0, speed = 1.2))
-        motion(Motion.FOOT, 125.0)
-        val p = prompts.single()
+        val p = prompts.single().second
         val (lat, lng) = TestGeo.at(1.0, -3.0)
         assertEquals(0.0, LotIndex.haversineMeters(p.lat, p.lng, lat, lng), 1.0)
-        assertNotNull(p)
     }
 
     @Test
-    fun `reset clears pending state`() {
+    fun `reset during the dwell cancels the prompt`() {
         driveIn(100.0)
-        stopOnLot(100.0, 12)
+        stopOnLot(100.0, 6)
         d.reset()
-        motion(Motion.FOOT, 120.0)
-        assertNull(prompts.firstOrNull())
+        stopOnLot(109.0, 3)
+        assertEquals(0, prompts.size)
     }
 }

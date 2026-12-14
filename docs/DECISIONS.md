@@ -100,8 +100,9 @@ Implementation notes / assumptions (2026-12-08):
   - The "left the vehicle" step trusted Activity Recognition. When AR was granted and sending any event, the GPS walk-away fallback was off; AR often keeps reporting IN_VEHICLE or sends no exit/ON_FOOT for minutes (the same AR problem 1.1.16 had removed), so the 15-min candidate expired with no prompt.
   - After 2 min still, GPS dropped to BALANCED_POWER 30 s: network fixes have no speed and > 20 m accuracy, and speed was derived only across ≤ 15 s gaps, so driving off was often not seen (no stay dwell, no leave reminder, phone stuck in that mode until an AR event).
   - Stay detection was switched off for the whole session, so one missed leave reminder silenced every later prompt.
-- Fix (1.1.18+24):
-  - Exit signal = AR exit / ON_FOOT **or** GPS walk-away ≥ 25 m (always on) **or** still parked on the same lot for **2 min** (`PARKED_NO_EXIT_MS`; longer than a red light).
-  - Still mode = HIGH_ACCURACY every 10 s (min 5 s); derived speed across gaps ≤ 60 s.
+- Fix (1.1.18+24), per LM 2026-12-14 ("the notification must come with the lot number within 10 s of the car stopping on the lot"):
+  - No "left the vehicle" wait: drive → stopped ≥ 10 s on a lot → prompt with the lot number at once (one per stop; decline/ignore cooldowns unchanged). Red lights next to a lot can now prompt; accepted trade-off.
+  - Still-mode GPS = HIGH_ACCURACY every 10 s (min 5 s); derived speed across gaps ≤ 60 s.
   - Driving-before-stop window 3 → 10 min (searching for a spot); stay accuracy limit 20 → 30 m.
   - Stay detection keeps running during a session; a new stop > 200 m from the session point closes the old session (leave reminder) and prompts for the new lot.
+  - Gradle versionCode/versionName are hard-coded in android/app/build.gradle.kts: bump them together with pubspec.

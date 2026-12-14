@@ -12,7 +12,6 @@ abstract final class DetectionConfig {
   static const Duration candidateTtl = Duration(minutes: 15);
   static const Duration exitLead = Duration(seconds: 30);
   static const Duration drivingBeforeStop = Duration(minutes: 10);
-  static const Duration parkedNoExit = Duration(minutes: 2);
   static const double walkAwayM = 25;
   static const double walkMaxSpeedMps = 2.5;
   static const double exitBufferMeters = 200;

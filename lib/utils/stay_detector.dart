@@ -3,8 +3,7 @@ import 'detection_config.dart';
 import 'lot_index.dart';
 
 /// Dart mirror of native `StayDetector.kt` (the FGS is authoritative):
-/// drive → ≥10 s stopped on one lot → leave the vehicle (AR exit, GPS walk-away,
-/// or still parked after [DetectionConfig.parkedNoExit]) → prompt.
+/// drive → ≥10 s stopped on one lot → prompt with the lot number at once.
 /// Fixes must already pass native `FixFilter.kt` (no stale, mock,
 /// accuracy-less or teleporting fixes).
 class StayPrompt {
@@ -145,12 +144,6 @@ class StayDetector {
                   DetectionConfig.clusterRadiusM);
       if (inHold) {
         d.add(f, lot);
-        final _Candidate? c = _candidate;
-        if (c != null &&
-            c.stopStart == d.since &&
-            now.difference(d.since) >= DetectionConfig.parkedNoExit) {
-          _exitSignal = now;
-        }
       } else {
         _expire(now);
       }
@@ -177,6 +170,8 @@ class StayDetector {
     }
     _candidate =
         _Candidate(d.best(), d.sumLat / d.n, d.sumLng / d.n, d.since, now);
+    // Stopped ≥ dwell on the lot after driving: prompt now (LM 2026-12-14).
+    _exitSignal = now;
     _walkAway = 0;
   }
 
